@@ -159,7 +159,7 @@ pub export fn tmpFilename(ctx: *api.NativeCtx) callconv(.c) c_int {
 
 // If it was named `exit` it would be considered by zig as a callback when std.process.exit is called
 pub export fn buzzExit(ctx: *api.NativeCtx) callconv(.c) c_int {
-    const exitCode: api.Integer = ctx.vm.bz_peek(0).integer();
+    const exitCode: api.UnsignedInteger = ctx.vm.bz_peek(0).unsignedInteger();
 
     std.process.exit(@intCast(exitCode));
 
@@ -336,14 +336,14 @@ pub export fn SocketConnect(ctx: *api.NativeCtx) callconv(.c) c_int {
     var len: usize = 0;
     const address_value = api.Value.bz_valueToString(ctx.vm.bz_peek(2), &len);
     const address = if (len > 0) address_value.?[0..len] else "";
-    const port: ?api.Integer = ctx.vm.bz_peek(1).integer();
-    if (port == null or port.? < 0) {
+    const port: ?api.UnsignedInteger = ctx.vm.bz_peek(1).unsignedInteger();
+    if (port == null) {
         ctx.vm.pushError("errors.InvalidArgumentError", null);
 
         return -1;
     }
 
-    const protocol = ctx.vm.bz_peek(0).integer();
+    const protocol = ctx.vm.bz_peek(0).unsignedInteger();
 
     switch (protocol) {
         0 => {
@@ -366,7 +366,7 @@ pub export fn SocketConnect(ctx: *api.NativeCtx) callconv(.c) c_int {
             };
 
             ctx.vm.bz_push(
-                .fromInteger(
+                .fromUnsignedInteger(
                     if (builtin.os.tag == .windows)
                         @intCast(@intFromPtr(stream.socket.handle))
                     else
@@ -401,7 +401,7 @@ pub export fn SocketConnect(ctx: *api.NativeCtx) callconv(.c) c_int {
                 return -1;
             };
 
-            ctx.vm.bz_push(.fromInteger(@intCast(stream.socket.handle)));
+            ctx.vm.bz_push(.fromUnsignedInteger(@intCast(stream.socket.handle)));
 
             return 1;
         },
@@ -415,10 +415,10 @@ pub export fn SocketConnect(ctx: *api.NativeCtx) callconv(.c) c_int {
 
 pub export fn SocketClose(ctx: *api.NativeCtx) callconv(.c) c_int {
     const handle: std.Io.net.Socket.Handle = if (builtin.os.tag == .windows)
-        @ptrFromInt(@as(usize, @intCast(ctx.vm.bz_peek(0).integer())))
+        @ptrFromInt(@as(usize, @intCast(ctx.vm.bz_peek(0).unsignedInteger())))
     else
         @intCast(
-            ctx.vm.bz_peek(0).integer(),
+            ctx.vm.bz_peek(0).unsignedInteger(),
         );
 
     const stream = std.Io.net.Stream{
@@ -434,18 +434,13 @@ pub export fn SocketClose(ctx: *api.NativeCtx) callconv(.c) c_int {
 }
 
 pub export fn SocketRead(ctx: *api.NativeCtx) callconv(.c) c_int {
-    const n: api.Integer = ctx.vm.bz_peek(0).integer();
-    if (n < 0) {
-        ctx.vm.pushError("errors.InvalidArgumentError", null);
-
-        return -1;
-    }
+    const n: api.UnsignedInteger = ctx.vm.bz_peek(0).unsignedInteger();
 
     const handle: std.posix.socket_t = if (builtin.os.tag == .windows)
-        @ptrFromInt(@as(usize, @intCast(ctx.vm.bz_peek(1).integer())))
+        @ptrFromInt(@as(usize, @intCast(ctx.vm.bz_peek(1).unsignedInteger())))
     else
         @intCast(
-            ctx.vm.bz_peek(1).integer(),
+            ctx.vm.bz_peek(1).unsignedInteger(),
         );
 
     const stream = std.Io.net.Stream{
@@ -493,10 +488,10 @@ pub export fn SocketRead(ctx: *api.NativeCtx) callconv(.c) c_int {
 
 pub export fn SocketReadLine(ctx: *api.NativeCtx) callconv(.c) c_int {
     const handle: std.posix.socket_t = if (builtin.os.tag == .windows)
-        @ptrFromInt(@as(usize, @intCast(ctx.vm.bz_peek(1).integer())))
+        @ptrFromInt(@as(usize, @intCast(ctx.vm.bz_peek(1).unsignedInteger())))
     else
         @intCast(
-            ctx.vm.bz_peek(1).integer(),
+            ctx.vm.bz_peek(1).unsignedInteger(),
         );
     const max_size = ctx.vm.bz_peek(0);
 
@@ -511,7 +506,7 @@ pub export fn SocketReadLine(ctx: *api.NativeCtx) callconv(.c) c_int {
     var reader = io.AllocatedReader.init(
         api.VM.allocator,
         &stream_reader.interface,
-        if (max_size.isInteger()) @intCast(max_size.integer()) else null,
+        if (max_size.isUnsignedInteger()) @intCast(max_size.unsignedInteger()) else null,
     );
     defer reader.deinit();
 
@@ -544,10 +539,10 @@ pub export fn SocketReadLine(ctx: *api.NativeCtx) callconv(.c) c_int {
 
 pub export fn SocketReadAll(ctx: *api.NativeCtx) callconv(.c) c_int {
     const handle: std.posix.socket_t = if (builtin.os.tag == .windows)
-        @ptrFromInt(@as(usize, @intCast(ctx.vm.bz_peek(1).integer())))
+        @ptrFromInt(@as(usize, @intCast(ctx.vm.bz_peek(1).unsignedInteger())))
     else
         @intCast(
-            ctx.vm.bz_peek(1).integer(),
+            ctx.vm.bz_peek(1).unsignedInteger(),
         );
     const max_size = ctx.vm.bz_peek(0);
 
@@ -562,7 +557,7 @@ pub export fn SocketReadAll(ctx: *api.NativeCtx) callconv(.c) c_int {
     var reader = io.AllocatedReader.init(
         api.VM.allocator,
         &stream_reader.interface,
-        if (max_size.isInteger()) @intCast(max_size.integer()) else null,
+        if (max_size.isUnsignedInteger()) @intCast(max_size.unsignedInteger()) else null,
     );
     defer reader.deinit();
 
@@ -593,10 +588,10 @@ pub export fn SocketReadAll(ctx: *api.NativeCtx) callconv(.c) c_int {
 
 pub export fn SocketWrite(ctx: *api.NativeCtx) callconv(.c) c_int {
     const handle: std.posix.socket_t = if (builtin.os.tag == .windows)
-        @ptrFromInt(@as(usize, @intCast(ctx.vm.bz_peek(1).integer())))
+        @ptrFromInt(@as(usize, @intCast(ctx.vm.bz_peek(1).unsignedInteger())))
     else
         @intCast(
-            ctx.vm.bz_peek(1).integer(),
+            ctx.vm.bz_peek(1).unsignedInteger(),
         );
 
     const stream = std.Io.net.Stream{
@@ -631,8 +626,8 @@ pub export fn SocketServerStart(ctx: *api.NativeCtx) callconv(.c) c_int {
     var len: usize = 0;
     const address_value = api.Value.bz_valueToString(ctx.vm.bz_peek(3), &len);
     const address = if (len > 0) address_value.?[0..len] else "";
-    const port: ?api.Integer = ctx.vm.bz_peek(2).integer();
-    if (port == null or port.? < 0) {
+    const port: ?api.UnsignedInteger = ctx.vm.bz_peek(2).unsignedInteger();
+    if (port == null) {
         ctx.vm.pushError("errors.InvalidArgumentError", null);
 
         return -1;
@@ -677,7 +672,7 @@ pub export fn SocketServerStart(ctx: *api.NativeCtx) callconv(.c) c_int {
     };
 
     ctx.vm.bz_push(
-        .fromInteger(
+        .fromUnsignedInteger(
             if (builtin.os.tag == .windows)
                 @intCast(@intFromPtr(server.socket.handle))
             else
@@ -697,10 +692,10 @@ pub export fn SocketServerAccept(ctx: *api.NativeCtx) callconv(.c) c_int {
         .socket = .{
             .address = .{ .ip4 = .unspecified(0) }, // FIXME: we lose this
             .handle = if (builtin.os.tag == .windows)
-                @ptrFromInt(@as(usize, @intCast(ctx.vm.bz_peek(0).integer())))
+                @ptrFromInt(@as(usize, @intCast(ctx.vm.bz_peek(0).unsignedInteger())))
             else
                 @intCast(
-                    ctx.vm.bz_peek(0).integer(),
+                    ctx.vm.bz_peek(0).unsignedInteger(),
                 ),
         },
     };
@@ -725,7 +720,7 @@ pub export fn SocketServerAccept(ctx: *api.NativeCtx) callconv(.c) c_int {
     };
 
     ctx.vm.bz_push(
-        .fromInteger(
+        .fromUnsignedInteger(
             if (builtin.os.tag == .windows)
                 @intCast(@intFromPtr(connection.socket.handle))
             else

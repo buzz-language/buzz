@@ -29,7 +29,7 @@ test "foreach on map" {
 test "foreach on map with null key" {
     final map = { <str?: int>, null: 1, "two": 2 };
 
-    var sum = 0;
+    var sum: int = 0;
     var saw_null_key = false;
     foreach (key, value in map) {
         if (key == null) {
@@ -53,7 +53,7 @@ object ForeachCounter {
     seen: {int: bool},
 
     fun count() > int {
-        var total = 0;
+        var total: int = 0;
         foreach (key, value in this.seen) {
             _ = key;
             _ = value;
@@ -65,7 +65,7 @@ object ForeachCounter {
 }
 
 test "foreach on enum" {
-    var sum = 0;
+    var sum: int = 0;
     foreach (case in Hey) {
         sum = sum + case.value;
     }

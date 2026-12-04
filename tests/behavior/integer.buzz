@@ -1,0 +1,93 @@
+import "buzz:std";
+
+test "integer literal signedness and context" {
+    final inferredUnsigned = 12;
+    final inferredSigned = -12;
+    final contextualSigned: int = 12;
+
+    std\assert(
+        inferredUnsigned is uint,
+        message: "positive integer literals default to uint"
+    );
+    std\assert(inferredSigned is int, message: "negative integer literals are int");
+    std\assert(
+        contextualSigned is int,
+        message: "integer context converts a literal to int"
+    );
+}
+
+test "comparisons between int and uint" {
+    final signed: int = 12;
+    final unsigned: uint = 12;
+    final smallerSigned: int = 5;
+    final negative: int = -1;
+
+    std\assert(
+        signed == unsigned,
+        message: "equal signed and unsigned values compare equal"
+    );
+    std\assert(
+        signed <= unsigned,
+        message: "signed value is less than or equal to unsigned value"
+    );
+    std\assert(
+        signed >= unsigned,
+        message: "signed value is greater than or equal to unsigned value"
+    );
+    std\assert(smallerSigned < unsigned, message: "smaller int compares below uint");
+    std\assert(unsigned > smallerSigned, message: "larger uint compares above int");
+    std\assert(
+        negative < unsigned,
+        message: "negative signed value is less than unsigned value"
+    );
+    std\assert(
+        unsigned > negative,
+        message: "unsigned value is greater than negative signed value"
+    );
+    std\assert(
+        negative != unsigned,
+        message: "unequal signed and unsigned values compare unequal"
+    );
+}
+
+test "unsigned integer operators" {
+    final left: uint = 12;
+    final right: uint = 5;
+
+    std\assert(left + right == 17, message: "unsigned addition");
+    std\assert(left - right == 7, message: "unsigned subtraction");
+    std\assert(left * right == 60, message: "unsigned multiplication");
+    std\assert(left / right == 2, message: "unsigned division");
+    std\assert(left % right == 2, message: "unsigned modulo");
+    std\assert((left & right) == 4, message: "unsigned bitwise and");
+    std\assert((left | right) == 13, message: "unsigned bitwise or");
+    std\assert((left ^ right) == 9, message: "unsigned bitwise xor");
+    std\assert((left << 1) == 24, message: "unsigned left shift");
+    std\assert((left >> 1) == 6, message: "unsigned right shift");
+    std\assert(
+        (~left) is uint,
+        message: "unsigned bitwise complement preserves uint"
+    );
+
+    var compound: uint = 12;
+    compound += 5;
+    std\assert(compound == 17, message: "unsigned +=");
+    compound -= 5;
+    std\assert(compound == 12, message: "unsigned -=");
+    compound *= 2;
+    std\assert(compound == 24, message: "unsigned *=");
+    compound /= 4;
+    std\assert(compound == 6, message: "unsigned /=");
+    compound %= 4;
+    std\assert(compound == 2, message: "unsigned %=");
+    compound &= 3;
+    std\assert(compound == 2, message: "unsigned &=");
+    compound |= 8;
+    std\assert(compound == 10, message: "unsigned |=");
+    compound ^= 3;
+    std\assert(compound == 9, message: "unsigned ^=");
+    compound <<= 1;
+    std\assert(compound == 18, message: "unsigned <<=");
+    compound >>= 1;
+    std\assert(compound == 9, message: "unsigned >>=");
+}

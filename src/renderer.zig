@@ -392,6 +392,7 @@ pub const Renderer = struct {
             .TypeExpression = renderTypeExpression,
             .TypeOfExpression = renderTypeOfExpression,
             .Unary = renderUnary,
+            .UnsignedInteger = renderUnsignedInteger,
             .Unwrap = renderUnwrap,
             .UserType = renderUserType,
             .VarDeclaration = renderVarDeclaration,
@@ -1483,6 +1484,14 @@ pub const Renderer = struct {
         );
     }
 
+    fn renderUnsignedInteger(self: *Self, node: Ast.Node.Index, space: Space) Error!void {
+        try self.renderExpectedToken(
+            self.ast.nodes.items(.location)[node],
+            .UnsignedIntegerValue,
+            space,
+        );
+    }
+
     fn renderVoid(self: *Self, node: Ast.Node.Index, space: Space) Error!void {
         try self.renderExpectedToken(
             self.ast.nodes.items(.location)[node],
@@ -2399,7 +2408,7 @@ pub const Renderer = struct {
         // identifier
         try self.renderOneOfExpectedToken(
             components.identifier,
-            &.{ .Identifier, .IntegerValue },
+            &.{ .Identifier, .IntegerValue, .UnsignedIntegerValue },
             switch (components.member_kind) {
                 .Ref, .EnumCase => space,
                 .Value => .Space,

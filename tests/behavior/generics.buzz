@@ -1,6 +1,6 @@
 import "buzz:std";
 
-fun count::<T>(list: [T]) > int {
+fun count::<T>(list: [T]) > uint {
     return list.len();
 }
 
@@ -13,7 +13,7 @@ fun extractList::<T>(data: obj{ list: [T] }) > [T] {
 }
 
 test "Generic within anonymous object" {
-    final list = [ 1, 2, 3 ];
+    final list: [int] = [ 1, 2, 3 ];
 
     std\assert(
         extractList::<int>(.{ list = list }) == list,
@@ -21,12 +21,12 @@ test "Generic within anonymous object" {
     );
 }
 
-fun countMap::<K, V>(map: {K: V}) > int {
+fun countMap::<K, V>(map: {K: V}) > uint {
     return map.size();
 }
 
 test "Multiple generic types" {
-    final map = {
+    final map: {str: int} = {
         "one": 1,
         "two": 2,
         "three": 3,
@@ -43,7 +43,7 @@ fun extractMap::<K, V>(data: obj{ map: {K: V} }) > {K: V} {
 }
 
 test "Generic within anonymous object and map" {
-    final map = {
+    final map: {str: int} = {
         "one": 1,
         "two": 2,
         "three": 3,
@@ -55,13 +55,13 @@ test "Generic within anonymous object and map" {
     );
 }
 
-fun countShuffleGenerics::<A, B>() > fun (a: [A], b: [B]) > int {
-    return fun (a: [A], b: [B]) > int => a.len() + b.len();
+fun countShuffleGenerics::<A, B>() > fun (a: [A], b: [B]) > uint {
+    return fun (a: [A], b: [B]) > uint => a.len() + b.len();
 }
 
 test "Generic in lambda function definition" {
     final a = [ "one", "two", "three" ];
-    final b = [ 1, 2, 3 ];
+    final b: [int] = [ 1, 2, 3 ];
 
     std\assert(
         countShuffleGenerics::<str, int>()(a, b: b) == 6,
@@ -88,10 +88,11 @@ fun fiber::<T>(data: [T]) > void *> T {
 
 test "Generic with fibers" {
     final f = &fiber::<int>([ 1, 2, 3 ]);
+    final zero: int = 0;
 
-    var sum = 0;
+    var sum: int = 0;
     while (!f.over()) {
-        sum = sum + resume f ?? 0;
+        sum = sum + resume f ?? zero;
     }
 
     std\assert(sum == 6, message: "could use generic in fiber definition");
@@ -104,7 +105,7 @@ test "Generics in placeholders" {
     );
 }
 
-fun countAgain::<T>(list: [T]) > int {
+fun countAgain::<T>(list: [T]) > uint {
     return list.len();
 }
 

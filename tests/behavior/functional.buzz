@@ -5,7 +5,7 @@ test "list.forEach" {
 
     var sum = 0;
     data.forEach(
-        fun (_: int, element: int) > void {
+        fun (_: uint, element: uint) > void {
             sum = sum + element;
         },
     );
@@ -16,7 +16,7 @@ test "list.forEach" {
 test "list.map" {
     final data = [ 1, 2, 3, 4 ];
 
-    final mapped = data.map::<str>(fun (_: int, element: int) => "{element}");
+    final mapped = data.map::<str>(fun (_: uint, element: uint) => "{element}");
 
     std\assert(mapped.join(", ") == "1, 2, 3, 4", message: "could use map");
 }
@@ -24,7 +24,7 @@ test "list.map" {
 test "list.filter" {
     final data = [ 1, 2, 3, 4 ];
 
-    final odd = data.filter(fun (_: int, element: int) => element % 2 != 0);
+    final odd = data.filter(fun (_: uint, element: uint) => element % 2 != 0);
 
     std\assert(odd.join(", ") == "1, 3", message: "could use filter");
 }
@@ -32,8 +32,8 @@ test "list.filter" {
 test "list.reduce" {
     final data = [ 1, 2, 3, 4 ];
 
-    final sum = data.reduce::<int>(
-        fun (_: int, element: int, accumulator: int) => accumulator + element,
+    final sum = data.reduce::<uint>(
+        fun (_: uint, element: uint, accumulator: uint) => accumulator + element,
         initial: 0,
     );
 
@@ -60,7 +60,7 @@ test "map.forEach" {
 
     var sum = 0;
     map.forEach(
-        fun (_: str, value: int) > void => sum = sum + value,
+        fun (_: str, value: uint) > void => sum = sum + value,
     );
 
     std\assert(sum == 11, message: "could use map.forEach");
@@ -74,8 +74,8 @@ test "map.map" {
         "three": 3,
     };
 
-    final inverted = map.map::<int, str>(
-        fun (key: str, value: int) => .{ key = value, value = key },
+    final inverted = map.map::<uint, str>(
+        fun (key: str, value: uint) => .{ key = value, value = key },
     );
 
     foreach (key, value in map) {
@@ -92,7 +92,7 @@ test "map.filter" {
     };
 
     final filtered = map.filter(
-        fun (_: str, value: int) => value % 2 != 0,
+        fun (_: str, value: uint) => value % 2 != 0,
     );
 
     std\assert(filtered["two"] == null, message: "Could use map.filter");
@@ -106,8 +106,8 @@ test "map.reduce" {
         "three": 3,
     };
 
-    final sum = map.reduce::<int>(
-        fun (_: str, value: int, accumulator: int) => accumulator + value,
+    final sum = map.reduce::<uint>(
+        fun (_: str, value: uint, accumulator: uint) => accumulator + value,
         initial: 0,
     );
 

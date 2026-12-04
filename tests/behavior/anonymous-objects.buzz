@@ -1,6 +1,6 @@
 import "buzz:std";
 
-fun getInfo() > obj{ name: str, age: int } {
+fun getInfo() > obj{ name: str, age: uint } {
     return .{
         name = "Joe",
         age = 36,
@@ -10,7 +10,7 @@ fun getInfo() > obj{ name: str, age: int } {
 test "Anonymous objects" {
     final info = getInfo();
     // Two anonymous type matches
-    _: obj{ name: str, age: int } = info;
+    _: obj{ name: str, age: uint } = info;
 
     std\assert(
         info.name == "Joe" and info.age == 36,
@@ -18,7 +18,7 @@ test "Anonymous objects" {
     );
 
     std\assert(
-        info is obj{ name: str, age: int },
+        info is obj{ name: str, age: uint },
         message: "Type safety works with anonymous object",
     );
 }
@@ -153,7 +153,7 @@ object A {
 
     fun free() > void {
         foreach (x, y in this.board) {
-            var board: mut [obj{ x: int }] = mut [];
+            var board: mut [obj{ x: uint }] = mut [];
 
             board.append(.{ x });
         }

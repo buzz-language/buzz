@@ -23,22 +23,22 @@ export object ValueNotForeignContainer {
 /// Returns the ABI alignment of a Zig type.
 /// @param zigType Zig type expression
 /// @return alignment in bytes
-export extern fun alignOf(zigType: str) > int !> FFIZigTypeParseError;
+export extern fun alignOf(zigType: str) > uint !> FFIZigTypeParseError;
 
 /// Returns the ABI size of a Zig type.
 /// @param zigType Zig type expression
 /// @return size in bytes
-export extern fun sizeOf(zigType: str) > int !> FFIZigTypeParseError;
+export extern fun sizeOf(zigType: str) > uint !> FFIZigTypeParseError;
 
 /// Returns the ABI size of a Buzz object laid out as a Zig struct.
 /// @param structType Buzz object type to measure
 /// @return size in bytes
-export extern fun sizeOfStruct(structType: type) > int;
+export extern fun sizeOfStruct(structType: type) > uint;
 
 /// Returns the ABI alignment of a Buzz object laid out as a Zig struct.
 /// @param structType Buzz object type to measure
 /// @return alignment in bytes
-export extern fun alignOfStruct(structType: type) > int;
+export extern fun alignOfStruct(structType: type) > uint;
 
 /// Returns the raw foreign data bytes stored in a foreign container.
 /// @param data foreign container value

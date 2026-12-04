@@ -272,7 +272,7 @@ fn innerHttpRequestWait(ctx: *api.NativeCtx) !c_int {
     // Set status
     response.bz_setObjectInstanceProperty(
         3,
-        api.Value.fromInteger(@backingInt(http_response.head.status)),
+        api.Value.fromUnsignedInteger(@intCast(@backingInt(http_response.head.status))),
         ctx.vm,
     );
 

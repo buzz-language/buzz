@@ -8,7 +8,7 @@ test "Maps" {
 
     _ = { 1: true, 2: false };
 
-    std\assert(map["bye"] is int?, message: "yeah");
+    std\assert(map["bye"] is uint?, message: "yeah");
 
     std\assert(map["bye"] == 2, message: "map subscript");
     std\assert(

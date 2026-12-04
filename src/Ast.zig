@@ -446,6 +446,7 @@ pub const Slice = struct {
             .Continue,
             .Import,
             .Integer,
+            .UnsignedInteger,
             .Double,
             .Null,
             .GenericType,
@@ -642,6 +643,7 @@ pub const Slice = struct {
                 .UserType,
                 .Boolean,
                 .Integer,
+                .UnsignedInteger,
                 .Double,
                 .Pattern,
                 .Null,
@@ -856,16 +858,48 @@ pub const Slice = struct {
 
         const left = try self.toValue(components.left, gc);
         const left_integer = if (left.isInteger()) left.integer() else null;
+        const left_unsigned = if (left.isUnsignedInteger()) left.unsignedInteger() else null;
         const left_float = if (left.isDouble()) left.double() else null;
         const right = try self.toValue(components.right, gc);
         const right_integer = if (right.isInteger()) right.integer() else null;
+        const right_unsigned = if (right.isUnsignedInteger()) right.unsignedInteger() else null;
         const right_float = if (right.isDouble()) right.double() else null;
+        const left_number: ?v.Double = if (left_float) |number|
+            number
+        else if (left_integer) |number|
+            @floatFromInt(number)
+        else if (left_unsigned) |number|
+            @floatFromInt(number)
+        else
+            null;
+        const right_number: ?v.Double = if (right_float) |number|
+            number
+        else if (right_integer) |number|
+            @floatFromInt(number)
+        else if (right_unsigned) |number|
+            @floatFromInt(number)
+        else
+            null;
 
         switch (components.operator) {
-            .Ampersand => return Value.fromInteger(left_integer.? & right_integer.?),
-            .Bor => return Value.fromInteger(left_integer.? | right_integer.?),
-            .Xor => return Value.fromInteger(left_integer.? ^ right_integer.?),
+            .Ampersand => return if (left_unsigned) |left_value|
+                Value.fromUnsignedInteger(left_value & right_unsigned.?)
+            else
+                Value.fromInteger(left_integer.? & right_integer.?),
+            .Bor => return if (left_unsigned) |left_value|
+                Value.fromUnsignedInteger(left_value | right_unsigned.?)
+            else
+                Value.fromInteger(left_integer.? | right_integer.?),
+            .Xor => return if (left_unsigned) |left_value|
+                Value.fromUnsignedInteger(left_value ^ right_unsigned.?)
+            else
+                Value.fromInteger(left_integer.? ^ right_integer.?),
             .ShiftLeft => {
+                if (left_unsigned) |left_value| {
+                    const shift = right_unsigned.?;
+                    return Value.fromUnsignedInteger(if (shift >= 48) 0 else left_value << @intCast(shift));
+                }
+
                 const b = right_integer.?;
 
                 if (b < 0) {
@@ -887,6 +921,11 @@ pub const Slice = struct {
                 }
             },
             .ShiftRight => {
+                if (left_unsigned) |left_value| {
+                    const shift = right_unsigned.?;
+                    return Value.fromUnsignedInteger(if (shift >= 48) 0 else left_value >> @intCast(shift));
+                }
+
                 const b = right_integer.?;
 
                 if (b < 0) {
@@ -911,74 +950,10 @@ pub const Slice = struct {
                 right
             else
                 left,
-            .Greater => {
-                if (left_float) |lf| {
-                    if (right_float) |rf| {
-                        return Value.fromBoolean(lf > rf);
-                    } else {
-                        return Value.fromBoolean(lf > @as(v.Double, @floatFromInt(right_integer.?)));
-                    }
-                } else {
-                    if (right_float) |rf| {
-                        return Value.fromBoolean(@as(v.Double, @floatFromInt(left_integer.?)) > rf);
-                    } else {
-                        return Value.fromBoolean(left_integer.? > right_integer.?);
-                    }
-                }
-
-                return Value.fromBoolean(left_float orelse left_integer.? > right_float orelse right_integer.?);
-            },
-            .Less => {
-                if (left_float) |lf| {
-                    if (right_float) |rf| {
-                        return Value.fromBoolean(lf < rf);
-                    } else {
-                        return Value.fromBoolean(lf < @as(v.Double, @floatFromInt(right_integer.?)));
-                    }
-                } else {
-                    if (right_float) |rf| {
-                        return Value.fromBoolean(@as(v.Double, @floatFromInt(left_integer.?)) < rf);
-                    } else {
-                        return Value.fromBoolean(left_integer.? < right_integer.?);
-                    }
-                }
-
-                return Value.fromBoolean(left_float orelse left_integer.? < right_float orelse right_integer.?);
-            },
-            .GreaterEqual => {
-                if (left_float) |lf| {
-                    if (right_float) |rf| {
-                        return Value.fromBoolean(lf >= rf);
-                    } else {
-                        return Value.fromBoolean(lf >= @as(v.Double, @floatFromInt(right_integer.?)));
-                    }
-                } else {
-                    if (right_float) |rf| {
-                        return Value.fromBoolean(@as(v.Double, @floatFromInt(left_integer.?)) >= rf);
-                    } else {
-                        return Value.fromBoolean(left_integer.? >= right_integer.?);
-                    }
-                }
-
-                return Value.fromBoolean(left_float orelse left_integer.? >= right_float orelse right_integer.?);
-            },
-            .LessEqual => {
-                if (left_float) |lf| {
-                    if (right_float) |rf| {
-                        return Value.fromBoolean(lf <= rf);
-                    } else {
-                        return Value.fromBoolean(lf <= @as(v.Double, @floatFromInt(right_integer.?)));
-                    }
-                } else {
-                    if (right_float) |rf| {
-                        return Value.fromBoolean(@as(v.Double, @floatFromInt(left_integer.?)) <= rf);
-                    } else {
-                        return Value.fromBoolean(left_integer.? <= right_integer.?);
-                    }
-                }
-
-                return Value.fromBoolean(left_float orelse left_integer.? <= right_float orelse right_integer.?);
-            },
+            .Greater => return Value.fromBoolean(left_number.? > right_number.?),
+            .Less => return Value.fromBoolean(left_number.? < right_number.?),
+            .GreaterEqual => return Value.fromBoolean(left_number.? >= right_number.?),
+            .LessEqual => return Value.fromBoolean(left_number.? <= right_number.?),
             .BangEqual => return Value.fromBoolean(!left.eql(right)),
             .EqualEqual => return Value.fromBoolean(left.eql(right)),
             .Plus => {
@@ -999,6 +974,8 @@ pub const Slice = struct {
                     return (try gc.copyString(try new_string.toOwnedSlice(gc.allocator))).toValue();
                 } else if (right_float) |rf| {
                     return Value.fromDouble(rf + left_float.?);
+                } else if (left_unsigned) |left_value| {
+                    return Value.fromUnsignedInteger(left_value +% right_unsigned.?);
                 } else if (right_integer) |ri| {
                     return Value.fromInteger(ri +% left_integer.?);
                 } else if (right_list) |rl| {
@@ -1035,20 +1012,31 @@ pub const Slice = struct {
             },
             .Minus => {
                 if (right_float) |rf| {
-                    return Value.fromDouble(rf - left_float.?);
+                    return Value.fromDouble(left_float.? - rf);
                 }
 
-                return Value.fromInteger(right_integer.? -% left_integer.?);
+                if (left_unsigned) |left_value| {
+                    return Value.fromUnsignedInteger(left_value -% right_unsigned.?);
+                }
+
+                return Value.fromInteger(left_integer.? -% right_integer.?);
             },
             .Star => {
                 if (right_float) |rf| {
-                    return Value.fromDouble(rf * left_float.?);
+                    return Value.fromDouble(left_float.? * rf);
                 }
 
-                return Value.fromInteger(right_integer.? *% left_integer.?);
+                if (left_unsigned) |left_value| {
+                    return Value.fromUnsignedInteger(left_value *% right_unsigned.?);
+                }
+
+                return Value.fromInteger(left_integer.? *% right_integer.?);
             },
             .Slash => {
-                if (right_float == 0 or right_integer == 0) {
+                if ((right_float != null and right_float.? == 0) or
+                    (right_integer != null and right_integer.? == 0) or
+                    (right_unsigned != null and right_unsigned.? == 0))
+                {
                     return error.DivisionByZero;
                 }
 
@@ -1056,11 +1044,19 @@ pub const Slice = struct {
                     return Value.fromDouble(left_float.? / rf);
                 }
 
+                if (left_unsigned) |left_value| {
+                    return Value.fromUnsignedInteger(left_value / right_unsigned.?);
+                }
+
                 return Value.fromInteger(@divTrunc(left_integer.?, right_integer.?));
             },
             .Percent => {
                 if (right_float) |rf| {
                     return Value.fromDouble(@mod(left_float.?, rf));
+                }
+
+                if (left_unsigned) |left_value| {
+                    return Value.fromUnsignedInteger(left_value % right_unsigned.?);
                 }
 
                 return Value.fromInteger(@mod(left_integer.?, right_integer.?));
@@ -1082,12 +1078,16 @@ pub const Slice = struct {
         const condition_value = try self.toValue(condition, gc);
 
         if (!condition_type_def.optional and condition_type_def.def_type == .Range and
-            (value_type_def.def_type == .Integer or value_type_def.def_type == .Double) and
+            (value_type_def.def_type == .Integer or
+                value_type_def.def_type == .UnsignedInteger or
+                value_type_def.def_type == .Double) and
             !value_type_def.optional)
         {
             const range = obj.ObjRange.cast(condition_value.obj()).?;
             const number = if (match_value.isInteger())
                 @as(v.Double, @floatFromInt(match_value.integer()))
+            else if (match_value.isUnsignedInteger())
+                @as(v.Double, @floatFromInt(match_value.unsignedInteger()))
             else
                 match_value.double();
             const low: v.Double = @floatFromInt(range.low);
@@ -1156,6 +1156,7 @@ pub const Slice = struct {
                 .Null => Value.Null,
                 .Double => Value.fromDouble(components[node].Double),
                 .Integer => Value.fromInteger(components[node].Integer),
+                .UnsignedInteger => Value.fromUnsignedInteger(components[node].UnsignedInteger),
                 .Boolean => Value.fromBoolean(components[node].Boolean),
                 .AnonymousEnumCase => enum_case: {
                     const components_ptr = &components[node].AnonymousEnumCase;
@@ -1248,11 +1249,19 @@ pub const Slice = struct {
                 },
                 .Range => range: {
                     const rg_components = components[node].Range;
+                    const low_value = try self.toValue(rg_components.low, gc);
+                    const high_value = try self.toValue(rg_components.high, gc);
 
                     break :range (try gc.allocateObject(
                         obj.ObjRange{
-                            .low = (try self.toValue(rg_components.low, gc)).integer(),
-                            .high = (try self.toValue(rg_components.high, gc)).integer(),
+                            .low = if (low_value.isUnsignedInteger())
+                                @bitCast(low_value.unsignedInteger())
+                            else
+                                low_value.integer(),
+                            .high = if (high_value.isUnsignedInteger())
+                                @bitCast(high_value.unsignedInteger())
+                            else
+                                high_value.integer(),
                         },
                     )).toValue();
                 },
@@ -1359,9 +1368,14 @@ pub const Slice = struct {
                     const val = try self.toValue(unary_components.expression, gc);
 
                     break :unary switch (unary_components.operator) {
-                        .Bnot => Value.fromInteger(~val.integer()),
+                        .Bnot => if (val.isUnsignedInteger())
+                            Value.fromUnsignedInteger(~val.unsignedInteger())
+                        else
+                            Value.fromInteger(~val.integer()),
                         .Bang => Value.fromBoolean(!val.boolean()),
-                        .Minus => if (val.isInteger())
+                        .Minus => if (val.isUnsignedInteger())
+                            Value.fromInteger(@truncate(-%@as(i64, @intCast(val.unsignedInteger()))))
+                        else if (val.isInteger())
                             Value.fromInteger(-%val.integer())
                         else
                             Value.fromDouble(-val.double()),
@@ -1980,6 +1994,7 @@ pub const Node = struct {
         TypeExpression,
         TypeOfExpression,
         Unary,
+        UnsignedInteger,
         Unwrap,
         UserType,
         VarDeclaration,
@@ -2059,6 +2074,7 @@ pub const Node = struct {
         TypeExpression: Node.Index,
         TypeOfExpression: Node.Index,
         Unary: Unary,
+        UnsignedInteger: v.UnsignedInteger,
         Unwrap: Unwrap,
         UserType: UserType,
         VarDeclaration: VarDeclaration,
@@ -2145,6 +2161,7 @@ pub const Node = struct {
                 .TypeExpression,
                 .TypeOfExpression,
                 .Unary,
+                .UnsignedInteger,
                 .Unwrap,
                 .VarDeclaration,
                 .Void,

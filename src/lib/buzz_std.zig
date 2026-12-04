@@ -66,7 +66,17 @@ pub export fn toInt(ctx: *api.NativeCtx) callconv(.c) c_int {
     const value = ctx.vm.bz_peek(0);
 
     ctx.vm.bz_push(
-        api.Value.fromInteger(@intFromFloat(value.double())),
+        .fromInteger(@intFromFloat(value.double())),
+    );
+
+    return 1;
+}
+
+pub export fn toUInt(ctx: *api.NativeCtx) callconv(.c) c_int {
+    const value = ctx.vm.bz_peek(0);
+
+    ctx.vm.bz_push(
+        .fromUnsignedInteger(@intFromFloat(value.double())),
     );
 
     return 1;
@@ -76,7 +86,14 @@ pub export fn toDouble(ctx: *api.NativeCtx) callconv(.c) c_int {
     const value = ctx.vm.bz_peek(0);
 
     ctx.vm.bz_push(
-        api.Value.fromDouble(@floatFromInt(value.integer())),
+        .fromDouble(
+            if (value.isInteger())
+                @floatFromInt(value.integer())
+            else if (value.isUnsignedInteger())
+                @floatFromInt(value.unsignedInteger())
+            else
+                0,
+        ),
     );
 
     return 1;
@@ -86,12 +103,16 @@ pub export fn toUd(ctx: *api.NativeCtx) callconv(.c) c_int {
     const value = ctx.vm.bz_peek(0);
 
     ctx.vm.bz_push(
-        ctx.vm.bz_newUserData(if (value.isInteger())
-            @intCast(value.integer())
-        else if (value.isDouble())
-            @intFromFloat(value.double())
-        else
-            0),
+        ctx.vm.bz_newUserData(
+            if (value.isInteger())
+                @intCast(value.integer())
+            else if (value.isUnsignedInteger())
+                @intCast(value.unsignedInteger())
+            else if (value.isDouble())
+                @intFromFloat(value.double())
+            else
+                0,
+        ),
     );
 
     return 1;
@@ -104,7 +125,7 @@ pub export fn parseInt(ctx: *api.NativeCtx) callconv(.c) c_int {
     const string = string_value.bz_valueToString(&len);
 
     if (len == 0) {
-        ctx.vm.bz_push(api.Value.Null);
+        ctx.vm.bz_push(.Null);
 
         return 1;
     }
@@ -112,12 +133,37 @@ pub export fn parseInt(ctx: *api.NativeCtx) callconv(.c) c_int {
     const string_slice = string.?[0..len];
 
     const number = std.fmt.parseInt(api.Integer, string_slice, 10) catch {
-        ctx.vm.bz_push(api.Value.Null);
+        ctx.vm.bz_push(.Null);
 
         return 1;
     };
 
     ctx.vm.bz_push(api.Value.fromInteger(number));
+
+    return 1;
+}
+
+pub export fn parseUInt(ctx: *api.NativeCtx) callconv(.c) c_int {
+    const string_value = ctx.vm.bz_peek(0);
+
+    var len: usize = 0;
+    const string = string_value.bz_valueToString(&len);
+
+    if (len == 0) {
+        ctx.vm.bz_push(.Null);
+
+        return 1;
+    }
+
+    const string_slice = string.?[0..len];
+
+    const number = std.fmt.parseInt(api.UnsignedInteger, string_slice, 10) catch {
+        ctx.vm.bz_push(.Null);
+
+        return 1;
+    };
+
+    ctx.vm.bz_push(.fromUnsignedInteger(number));
 
     return 1;
 }
@@ -180,12 +226,10 @@ pub export fn parseDouble(ctx: *api.NativeCtx) callconv(.c) c_int {
 pub export fn char(ctx: *api.NativeCtx) callconv(.c) c_int {
     const byte_value = ctx.vm.bz_peek(0);
 
-    var byte = byte_value.integer();
+    var byte = byte_value.unsignedInteger();
 
     if (byte > 255) {
         byte = 255;
-    } else if (byte < 0) {
-        byte = 0;
     }
 
     const str = [_]u8{@as(u8, @intCast(byte))};
@@ -249,11 +293,13 @@ pub const library = api.BuzzApi(
         &.{ "currentFiber", currentFiber },
         &.{ "parseDouble", parseDouble },
         &.{ "parseInt", parseInt },
+        &.{ "parseUInt", parseUInt },
         &.{ "parseUd", parseUd },
         &.{ "print", print },
         &.{ "random", random },
         &.{ "toDouble", toDouble },
         &.{ "toInt", toInt },
+        &.{ "toUInt", toUInt },
         &.{ "toUd", toUd },
     },
 ){};

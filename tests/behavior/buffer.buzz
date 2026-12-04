@@ -4,7 +4,7 @@ import "buzz:buffer" as _;
 test "Reading and writing in a buffer" {
     final buffer = Buffer.init();
 
-    buffer.writeInt("hello world".len());
+    buffer.writeInt(11);
     buffer.write("hello world");
     buffer.writeDouble(1238.324);
     buffer.writeBoolean(true);
@@ -31,7 +31,7 @@ test "Reading and writing in a buffer" {
     final len = buffer.readInt() ?? -1;
     std\assert(len == 11, message: "could read number");
 
-    final res = buffer.read(len);
+    final res = buffer.read(11);
     std\assert(res == "hello world", message: "could read n bytes got `{res}`");
     std\assert(buffer.readDouble() == 1238.324, message: "could read double");
     std\assert(buffer.readBoolean() == true, message: "could read boolean");

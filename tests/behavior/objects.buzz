@@ -305,7 +305,7 @@ object CloneDefault {
 
 test "Objects keep cloneable defaults alive during instantiation" {
     var i = 0;
-    var total = 0;
+    var total: int = 0;
 
     while (i < 20000) {
         total = total + CloneDefault{}.tokens[0];

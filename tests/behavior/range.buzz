@@ -11,7 +11,7 @@ test "Range" {
     final list = range.toList();
     std\assert(list.len() == 10, message: "Could create list from range");
 
-    var sum = 0;
+    var sum: int = 0;
     foreach (n in 0..10) {
         sum = sum + n;
     }
@@ -31,7 +31,7 @@ test "Inverted range" {
     final list = range.toList();
     std\assert(list.len() == 10, message: "Could create list from inverted range");
 
-    var sum = 0;
+    var sum: int = 0;
     foreach (n in 10..0) {
         sum = sum + n;
     }

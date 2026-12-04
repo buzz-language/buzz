@@ -10,13 +10,13 @@ export object WriteWhileReadingError {}
 export object OutOfBoundError {}
 
 /// @private
-extern fun BufferNew(capacity: int) > ud;
+extern fun BufferNew(capacity: uint) > ud;
 
 /// @private
 extern fun BufferDeinit(userdata: ud) > void;
 
 /// @private
-extern fun BufferRead(userdata: ud, n: int) > str?;
+extern fun BufferRead(userdata: ud, n: uint) > str?;
 
 /// @private
 extern fun BufferWrite(
@@ -58,28 +58,28 @@ extern fun BufferWriteDouble(
 extern fun BufferReadDouble(userdata: ud) > double? !> errors\ReadWriteError;
 
 /// @private
-extern fun BufferLen(userdata: ud, align: int) > int;
+extern fun BufferLen(userdata: ud, align: uint) > uint;
 
 /// @private
-extern fun BufferCursor(userdata: ud) > int;
+extern fun BufferCursor(userdata: ud) > uint;
 
 /// @private
 extern fun BufferBuffer(userdata: ud) > str;
 
 /// @private
-extern fun BufferPtr(userdata: ud, at: int, alignment: int) > ud;
+extern fun BufferPtr(userdata: ud, at: uint, alignment: uint) > ud;
 
 /// @private
 extern fun BufferEmpty(userdata: ud) > void;
 
 /// @private
-extern fun BufferAt(userdata: ud, index: int) > int;
+extern fun BufferAt(userdata: ud, index: uint) > uint;
 
 /// @private
 extern fun BufferSetAt(
     userdata: ud,
-    index: int,
-    value: int
+    index: uint,
+    value: uint
 ) > void !> WriteWhileReadingError;
 
 /// @private
@@ -92,7 +92,7 @@ extern fun BufferWriteZ(
 /// @private
 extern fun BufferWriteZAt(
     userdata: ud,
-    at: int,
+    at: uint,
     zigType: str,
     values: [any]
 ) > void !> ffi\FFITypeMismatchError;
@@ -106,7 +106,7 @@ extern fun BufferReadZ::<T>(
 /// @private
 extern fun BufferReadZAt::<T>(
     userdata: ud,
-    at: int,
+    at: uint,
     zigType: str
 ) > T !> ffi\FFITypeMismatchError;
 
@@ -121,7 +121,7 @@ extern fun BufferWriteStruct::<T>(
 extern fun BufferWriteStructAt::<T>(
     userdata: ud,
     structType: type,
-    at: int,
+    at: uint,
     values: [T]
 ) > void !> ffi\FFITypeMismatchError;
 
@@ -129,7 +129,7 @@ extern fun BufferWriteStructAt::<T>(
 extern fun BufferReadStruct::<T>(userdata: ud, structType: type) > T;
 
 /// @private
-extern fun BufferReadStructAt::<T>(userdata: ud, structType: type, at: int) > T;
+extern fun BufferReadStructAt::<T>(userdata: ud, structType: type, at: uint) > T;
 
 /// Read and write data to a string buffer
 export object Buffer {
@@ -139,7 +139,7 @@ export object Buffer {
     released: bool = false,
 
     /// @return A new `Buffer`
-    static fun init(capacity: int = 0) => mut Buffer{
+    static fun init(capacity: uint = 0) => mut Buffer{
         buffer = BufferNew(capacity)
     };
 
@@ -166,7 +166,7 @@ export object Buffer {
 
     /// Reads `n` bytes
     /// @return Read bytes or `null` if nothing to read
-    fun read(n: int = 1) => BufferRead(this.buffer, n: n);
+    fun read(n: uint = 1) => BufferRead(this.buffer, n: n);
 
     /// Writes a string
     /// @param bytes Bytes to write
@@ -189,7 +189,7 @@ export object Buffer {
     /// @param zigType Zig type expression
     /// @param values Values to write
     fun writeZAt::<T>(
-        at: int,
+        at: uint,
         zigType: str,
         values: [T]
     ) > void !> ffi\FFITypeMismatchError {
@@ -208,7 +208,7 @@ export object Buffer {
     /// @param at Offset from which to read
     /// @param zigType Zig type expression
     /// @return Read value
-    fun readZAt::<T>(at: int, zigType: str) !> ffi\FFITypeMismatchError => BufferReadZAt::<T>(
+    fun readZAt::<T>(at: uint, zigType: str) !> ffi\FFITypeMismatchError => BufferReadZAt::<T>(
         this.buffer,
         at: at,
         zigType: zigType
@@ -230,7 +230,7 @@ export object Buffer {
     /// @param values Values to write
     fun writeStructAt::<T>(
         structType: type,
-        at: int,
+        at: uint,
         values: [T]
     ) > void !> ffi\FFITypeMismatchError {
         BufferWriteStructAt::<T>(
@@ -253,7 +253,7 @@ export object Buffer {
     /// @param structType Buzz object type to use as struct layout
     /// @param at Offset from which to read
     /// @return Read value
-    fun readStructAt::<T>(structType: type, at: int) => BufferReadStructAt::<T>(
+    fun readStructAt::<T>(structType: type, at: uint) => BufferReadStructAt::<T>(
         this.buffer,
         structType: structType,
         at: at
@@ -302,7 +302,7 @@ export object Buffer {
     }
 
     /// @return Length of the buffer
-    fun len(align: int = 1) => BufferLen(this.buffer, align: align);
+    fun len(align: uint = 1) => BufferLen(this.buffer, align: align);
 
     /// @return Position of the reading cursor
     fun cursor() => BufferCursor(this.buffer);
@@ -316,14 +316,14 @@ export object Buffer {
     fun toString() => BufferBuffer(this.buffer);
 
     /// Get buffer's ptr
-    fun ptr(at: int = 0, align: int = 1) => BufferPtr(
+    fun ptr(at: uint = 0, align: uint = 1) => BufferPtr(
         this.buffer,
         at: at,
         alignment: align
     );
 
     /// Get byte at `index`
-    fun at(index: int) > int !> OutOfBoundError {
+    fun at(index: uint) > uint !> OutOfBoundError {
         if (index < this.len()) {
             return BufferAt(this.buffer, index: index);
         }
@@ -333,8 +333,8 @@ export object Buffer {
 
     /// Set byte at `index`
     fun setAt(
-        index: int,
-        value: int
+        index: uint,
+        value: uint
     ) > void !> WriteWhileReadingError, OutOfBoundError {
         if (index < this.len()) {
             BufferSetAt(this.buffer, index: index, value: value);

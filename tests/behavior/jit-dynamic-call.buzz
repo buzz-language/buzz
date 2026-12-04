@@ -27,7 +27,7 @@ fun callDynamicWithCatch(fn: fun (value: int) > int !>
 
 test "JIT dynamic closure call" {
     final callbacks = [ dynamicInc ];
-    var value = 0;
+    var value: int = 0;
 
     foreach (_ in 0..1500) {
         value = callDynamic(callbacks[0], value: value);
@@ -38,7 +38,7 @@ test "JIT dynamic closure call" {
 
 test "JIT dynamic call to blacklisted closure" {
     final callbacks = [ dynamicIncViaFiber ];
-    var value = 0;
+    var value: int = 0;
 
     foreach (_ in 0..1500) {
         value = callDynamic(callbacks[0], value: value);
@@ -52,7 +52,7 @@ test "JIT dynamic call to blacklisted closure" {
 
 test "JIT dynamic call to blacklisted throwing closure" {
     final callbacks = [ failDynamicViaFiber ];
-    var value = 0;
+    var value: int = 0;
 
     foreach (_ in 0..1500) {
         value = callDynamicWithCatch(callbacks[0], value: value);

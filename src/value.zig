@@ -7,6 +7,7 @@ const GC = @import("GC.zig");
 
 pub const Double = f64;
 pub const Integer = i48;
+pub const UnsignedInteger = u48;
 const Tag = u3;
 
 pub const Value = extern struct {
@@ -15,11 +16,12 @@ pub const Value = extern struct {
 
     pub const TagBoolean: Tag = 0;
     pub const TagInteger: Tag = 1;
-    pub const TagNull: Tag = 2;
-    pub const TagVoid: Tag = 3;
-    pub const TagObj: Tag = 4;
-    pub const TagError: Tag = 5;
-    pub const TagSentinel: Tag = 6;
+    pub const TagUnsignedInteger: Tag = 2;
+    pub const TagNull: Tag = 3;
+    pub const TagVoid: Tag = 4;
+    pub const TagObj: Tag = 5;
+    pub const TagError: Tag = 6;
+    pub const TagSentinel: Tag = 7;
 
     /// Most significant bit.
     pub const SignMask: u64 = 1 << 63;
@@ -34,14 +36,18 @@ pub const Value = extern struct {
     pub const FalseMask: u64 = BooleanMask;
     pub const TrueBitMask: u64 = 1;
     pub const TrueMask: u64 = BooleanMask | TrueBitMask;
-    pub const IntegerMask: u64 = TaggedValueMask | (@as(u64, TagInteger) << 49);
+    pub const IntegerMask: u64 = TaggedValueMask | (@as(u64, TagInteger) << 48);
+    pub const UnsignedIntegerMask: u64 = TaggedValueMask | (@as(u64, TagUnsignedInteger) << 48);
     pub const NullMask: u64 = TaggedValueMask | (@as(u64, TagNull) << 32);
     pub const VoidMask: u64 = TaggedValueMask | (@as(u64, TagVoid) << 32);
     pub const ErrorMask: u64 = TaggedValueMask | (@as(u64, TagError) << 32);
     pub const SentinelMask: u64 = TaggedValueMask | (@as(u64, TagSentinel) << 32);
 
     pub const TagMask: u32 = (1 << 3) - 1;
-    pub const TaggedPrimitiveMask = TaggedValueMask | (@as(u64, TagMask) << 32) | IntegerMask;
+    pub const TaggedPrimitiveMask = TaggedValueMask |
+        (@as(u64, TagMask) << 32) |
+        IntegerMask |
+        UnsignedIntegerMask;
 
     val: u64,
 
@@ -59,6 +65,10 @@ pub const Value = extern struct {
 
     pub fn fromInteger(val: Integer) Value {
         return .{ .val = IntegerMask | @as(u48, @bitCast(val)) };
+    }
+
+    pub fn fromUnsignedInteger(val: UnsignedInteger) Value {
+        return .{ .val = UnsignedIntegerMask | val };
     }
 
     pub fn fromDouble(val: Double) Value {
@@ -81,10 +91,15 @@ pub const Value = extern struct {
         return self.val & (TaggedUpperValueMask | SignMask) == IntegerMask;
     }
 
+    pub fn isUnsignedInteger(self: Value) bool {
+        return self.val & (TaggedUpperValueMask | SignMask) == UnsignedIntegerMask;
+    }
+
     pub fn isDouble(self: Value) bool {
         return !self.isBool() and
             !self.isError() and
             !self.isInteger() and
+            !self.isUnsignedInteger() and
             !self.isNull() and
             !self.isObj() and
             !self.isSentinel() and
@@ -92,7 +107,7 @@ pub const Value = extern struct {
     }
 
     pub fn isNumber(self: Value) bool {
-        return self.isDouble() or self.isInteger();
+        return self.isDouble() or self.isInteger() or self.isUnsignedInteger();
     }
 
     pub fn isObj(self: Value) bool {
@@ -120,7 +135,11 @@ pub const Value = extern struct {
     }
 
     pub fn integer(self: Value) Integer {
-        return @bitCast(@as(u48, @intCast(self.val & 0xffffffffffff)));
+        return @bitCast(@as(u48, @truncate(self.val & 0xffffffffffff)));
+    }
+
+    pub fn unsignedInteger(self: Value) UnsignedInteger {
+        return @truncate(self.val & 0xffffffffffff);
     }
 
     pub fn double(self: Value) Double {
@@ -137,6 +156,10 @@ pub const Value = extern struct {
 
     pub fn integerOrNull(self: Value) ?Integer {
         return if (self.isInteger()) self.integer() else null;
+    }
+
+    pub fn unsignedIntegerOrNull(self: Value) ?UnsignedInteger {
+        return if (self.isUnsignedInteger()) self.unsignedInteger() else null;
     }
 
     pub fn doubleOrNull(self: Value) ?Double {
@@ -158,6 +181,10 @@ pub const Value = extern struct {
 
         if (self.isInteger()) {
             return gc.type_registry.int_type;
+        }
+
+        if (self.isUnsignedInteger()) {
+            return gc.type_registry.uint_type;
         }
 
         return switch (self.getTag()) {
@@ -206,6 +233,11 @@ pub const Value = extern struct {
             return;
         }
 
+        if (self.isUnsignedInteger()) {
+            try writer.print("{d}", .{self.unsignedInteger()});
+            return;
+        }
+
         switch (self.getTag()) {
             TagBoolean => try writer.print("{}", .{self.boolean()}),
             TagNull => try writer.print("null", .{}),
@@ -226,23 +258,39 @@ pub const Value = extern struct {
             return false;
         }
 
-        if (a.isInteger() or a.isDouble()) {
+        if (a.isInteger() or a.isUnsignedInteger() or a.isDouble()) {
             const a_f = if (a.isDouble()) a.double() else null;
             const b_f = if (b.isDouble()) b.double() else null;
             const a_i = if (a.isInteger()) a.integer() else null;
             const b_i = if (b.isInteger()) b.integer() else null;
+            const a_ui = if (a.isUnsignedInteger()) a.unsignedInteger() else null;
+            const b_ui = if (b.isUnsignedInteger()) b.unsignedInteger() else null;
 
             if (a_f) |af| {
                 if (b_f) |bf| {
                     return af == bf;
                 } else {
-                    return af == @as(Double, @floatFromInt(b_i.?));
+                    return af == if (b_i) |i|
+                        @as(Double, @floatFromInt(i))
+                    else
+                        @as(Double, @floatFromInt(b_ui.?));
                 }
             } else {
                 if (b_f) |bf| {
-                    return @as(Double, @floatFromInt(a_i.?)) == bf;
+                    return (if (a_i) |i|
+                        @as(Double, @floatFromInt(i))
+                    else
+                        @as(Double, @floatFromInt(a_ui.?))) == bf;
                 } else {
-                    return a_i.? == b_i.?;
+                    const a_ci = if (a_i) |i|
+                        @as(i64, @intCast(i))
+                    else
+                        @as(i64, @intCast(a_ui.?));
+                    const b_ci = if (b_i) |i|
+                        @as(i64, @intCast(i))
+                    else
+                        @as(i64, @intCast(b_ui.?));
+                    return a_ci == b_ci;
                 }
             }
         }
@@ -275,6 +323,10 @@ pub const Value = extern struct {
             return type_def.def_type == .Integer;
         }
 
+        if (value.isUnsignedInteger()) {
+            return type_def.def_type == .UnsignedInteger;
+        }
+
         return switch (value.getTag()) {
             TagBoolean => type_def.def_type == .Boolean,
             // TODO: this one is ambiguous at runtime, is it the `null` constant? or an optional local with a null value?
@@ -296,6 +348,10 @@ pub const Value = extern struct {
 
         if (value.isInteger()) {
             return type_def.def_type == .Integer;
+        }
+
+        if (value.isUnsignedInteger()) {
+            return type_def.def_type == .UnsignedInteger;
         }
 
         return switch (value.getTag()) {

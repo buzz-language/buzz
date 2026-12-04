@@ -10,7 +10,7 @@ else
     std.os;
 
 pub export fn hash(ctx: *api.NativeCtx) callconv(.c) c_int {
-    const algo_index = ctx.vm.bz_peek(1).bz_getEnumInstanceValue().integer();
+    const algo_index = ctx.vm.bz_peek(1).bz_getEnumInstanceValue().unsignedInteger();
     var data_len: usize = 0;
     const data = ctx.vm.bz_peek(0).bz_valueToString(&data_len) orelse @panic("Could not hash data");
 

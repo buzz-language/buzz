@@ -1,7 +1,7 @@
 import "buzz:std";
 
 test "for loop" {
-    var sum = 0;
+    var sum: int = 0;
     for (i: int = 0; i < 10; i = i + 1) {
         sum = sum + i;
     }
@@ -10,7 +10,7 @@ test "for loop" {
 }
 
 test "multiple variable and expressions in for loop" {
-    var sum = 0;
+    var sum: int = 0;
     for (i: int = 0, j: int = 9; i < 10 and j >= 0; i = i + 1, j = j - 1) {
         sum = sum + i + j;
     }

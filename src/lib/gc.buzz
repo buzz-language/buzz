@@ -5,7 +5,7 @@ object CollectError {}
 
 /// Returns the number of allocated bytes
 /// @return allocated bytes
-export extern fun allocated() > int;
+export extern fun allocated() > uint;
 
 /// Triggers a GC sweep
 export extern fun collect() > void !> CollectError;

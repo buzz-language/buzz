@@ -29,7 +29,7 @@ final placeholder: any = "hello";
 test "as?" {
     final anything: any = 12;
 
-    std\assert(anything as? int == 12, message: "as?");
+    std\assert(anything as? uint == 12, message: "as?");
 
     std\assert(anything as? str == null, message: "as?");
 }

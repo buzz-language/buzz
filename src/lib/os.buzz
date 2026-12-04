@@ -21,7 +21,7 @@ export extern fun tmpFilename(prefix: str?) > str;
 
 /// Exit program with `exitCode`
 /// @param exitCode exit code
-extern fun buzzExit(exitCode: int) > void;
+extern fun buzzExit(exitCode: uint) > void;
 
 export buzzExit as exit;
 
@@ -35,9 +35,9 @@ export extern fun execute(
 /// @private
 extern fun SocketConnect(
     address: str,
-    port: int,
-    netProtocol: int
-) > int
+    port: uint,
+    netProtocol: uint
+) > uint
     !>
     errors\InvalidArgumentError,
     errors\SocketError,
@@ -46,50 +46,53 @@ extern fun SocketConnect(
     errors\UnexpectedError;
 
 /// @private
-extern fun SocketClose(fd: int) > void;
+extern fun SocketClose(fd: uint) > void;
 
 /// @private
 extern fun SocketRead(
-    fd: int,
-    n: int
+    fd: uint,
+    n: uint
 ) > str? !> errors\InvalidArgumentError, errors\ReadWriteError;
 
 /// @private
-extern fun SocketWrite(fd: int, bytes: str) > void !> errors\ReadWriteError;
+extern fun SocketWrite(fd: uint, bytes: str) > void !> errors\ReadWriteError;
 
 /// @private
 extern fun SocketServerStart(
     address: str,
-    port: int,
+    port: uint,
     reuseAddr: bool
-) > int
+) > uint
     !> errors\InvalidArgumentError, errors\SocketError, errors\UnexpectedError;
 
 /// @private
 extern fun SocketServerAccept(
-    fd: int
-) > int !> errors\SocketError, errors\UnexpectedError;
+    fd: uint
+) > uint !> errors\SocketError, errors\UnexpectedError;
 
 /// @private
 extern fun SocketReadLine(
-    fd: int,
-    maxSize: int?
+    fd: uint,
+    maxSize: uint?
 ) > str? !> errors\ReadWriteError;
 
 /// @private
-extern fun SocketReadAll(fd: int, maxSize: int?) > str? !> errors\ReadWriteError;
+extern fun SocketReadAll(
+    fd: uint,
+    maxSize: uint?
+) > str? !> errors\ReadWriteError;
 
 /// Protocols supported over a socket
-export enum SocketProtocol {
-    tcp,
-    udp,
-    ipc,
+export enum<uint> SocketProtocol {
+    tcp = 0,
+    udp = 1,
+    ipc = 2,
 }
 
 /// A socket
 export object Socket {
     /// @private
-    fd: int,
+    fd: uint,
 
     /// Opens a socket
     /// @param address A string containing either a IPv4, IPv6 or path to a socket file (IPC)
@@ -98,7 +101,7 @@ export object Socket {
     /// @return A new `Socket` opened and ready to use
     static fun connect(
         address: str,
-        port: int = 0,
+        port: uint = 0,
         netProtocol: SocketProtocol
     ) !>
         errors\InvalidArgumentError,
@@ -117,21 +120,21 @@ export object Socket {
     /// Receive at most `n` bytes from the socket
     /// @param n How many bytes we're prepare to receive
     /// @return The bytes received or null if nothing to read
-    fun receive(n: int) !> errors\InvalidArgumentError, errors\ReadWriteError => SocketRead(
+    fun receive(n: uint) !> errors\InvalidArgumentError, errors\ReadWriteError => SocketRead(
         this.fd,
         n: n
     );
 
     /// Receive from socket until it's closed or a linefeed is received
     /// @return The bytes received or null if nothing to read
-    fun receiveLine(maxSize: int?) !> errors\ReadWriteError => SocketReadLine(
+    fun receiveLine(maxSize: uint?) !> errors\ReadWriteError => SocketReadLine(
         this.fd,
         maxSize
     );
 
     /// Receive from socket until it's closed
     /// @return The bytes received or null if nothing to read
-    fun receiveAll(maxSize: int?) !> errors\ReadWriteError => SocketReadAll(
+    fun receiveAll(maxSize: uint?) !> errors\ReadWriteError => SocketReadAll(
         this.fd,
         maxSize
     );
@@ -157,7 +160,7 @@ export object TcpServer {
     /// @return New `TcpServer` bound to `<address>:<port>`
     static fun init(
         address: str,
-        port: int,
+        port: uint,
         reuseAddr: bool
     ) !> errors\SocketError, errors\UnexpectedError, errors\InvalidArgumentError => TcpServer{
         serverSocket = Socket{

@@ -189,7 +189,7 @@ fn openReadFile(ctx: *api.NativeCtx, filename: []const u8) !std.Io.File {
 }
 
 pub export fn FileOpen(ctx: *api.NativeCtx) callconv(.c) c_int {
-    const mode: u8 = @intCast(ctx.vm.bz_peek(0).integer());
+    const mode: u8 = @intCast(ctx.vm.bz_peek(0).unsignedInteger());
     var len: usize = 0;
     const filename = ctx.vm.bz_peek(1).bz_valueToString(&len);
     const filename_slice = filename.?[0..len];
@@ -277,7 +277,7 @@ pub export fn FileReadAll(ctx: *api.NativeCtx) callconv(.c) c_int {
     const reader = file.getOrCreateReader(
         ctx.getIo(),
         api.VM.allocator,
-        if (max_size.isInteger()) @intCast(max_size.integer()) else null,
+        if (max_size.isUnsignedInteger()) @intCast(max_size.unsignedInteger()) else null,
     ) catch {
         ctx.vm.bz_panic("Out of memory", "Out of memory".len);
         unreachable;
@@ -316,7 +316,7 @@ pub export fn FileReadLine(ctx: *api.NativeCtx) callconv(.c) c_int {
     const reader = file.getOrCreateReader(
         ctx.getIo(),
         api.VM.allocator,
-        if (max_size.isInteger()) @intCast(max_size.integer()) else null,
+        if (max_size.isUnsignedInteger()) @intCast(max_size.unsignedInteger()) else null,
     ) catch {
         ctx.vm.bz_panic("Out of memory", "Out of memory".len);
         unreachable;
@@ -351,8 +351,8 @@ pub export fn FileReadLine(ctx: *api.NativeCtx) callconv(.c) c_int {
 }
 
 pub export fn FileRead(ctx: *api.NativeCtx) callconv(.c) c_int {
-    const n = ctx.vm.bz_peek(0).integer();
-    if (n <= 0) {
+    const n = ctx.vm.bz_peek(0).unsignedInteger();
+    if (n == 0) {
         ctx.vm.pushError("errors.InvalidArgumentError", null);
 
         return -1;
@@ -481,8 +481,8 @@ pub export fn PollerPoll(ctx: *api.NativeCtx) callconv(.c) c_int {
         ctx.vm.bz_peek(1).bz_getUserDataPtr(),
     );
     const timeout_value = ctx.vm.bz_peek(0);
-    const timeout = if (timeout_value.isInteger())
-        timeout_value.integer()
+    const timeout: i64 = if (timeout_value.isUnsignedInteger())
+        @intCast(timeout_value.unsignedInteger())
     else
         0;
 
