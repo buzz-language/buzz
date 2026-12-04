@@ -14,6 +14,7 @@ const GC = @import("GC.zig");
 const TypeRegistry = @import("TypeRegistry.zig");
 const v = @import("value.zig");
 const Integer = v.Integer;
+const UnsignedInteger = v.UnsignedInteger;
 const Double = v.Double;
 const Value = v.Value;
 const Token = @import("Token.zig");
@@ -144,7 +145,7 @@ pub const Obj = struct {
                         .resolved_type = .{
                             .Map = ObjMap.MapDef.init(
                                 vm.gc.type_registry.str_type,
-                                vm.gc.type_registry.int_type,
+                                vm.gc.type_registry.uint_type,
                                 true,
                             ),
                         },
@@ -879,13 +880,13 @@ pub const ObjPattern = struct {
             .{
                 .name = "matchAgainst",
                 .native = buzz_builtin.pattern.matchAgainst,
-                .typedef = "extern fun matchAgainst(subject: str) > [obj{ capture: str, start: int, end: int }]?",
+                .typedef = "extern fun matchAgainst(subject: str) > [obj{ capture: str, start: uint, end: uint }]?",
                 .doc = "Returns the first match against `subject`, including captures and byte offsets, or null when it does not match.",
             },
             .{
                 .name = "matchAllAgainst",
                 .native = buzz_builtin.pattern.matchAllAgainst,
-                .typedef = "extern fun matchAllAgainst(subject: str) > [[obj{ capture: str, start: int, end: int }]]?",
+                .typedef = "extern fun matchAllAgainst(subject: str) > [[obj{ capture: str, start: uint, end: uint }]]?",
                 .doc = "Returns all matches against `subject`, including captures and byte offsets, or null when there are no matches.",
             },
             .{
@@ -1052,7 +1053,7 @@ pub const ObjString = struct {
         .{
             .name = "byte",
             .native = buzz_builtin.str.byte,
-            .typedef = "extern fun byte(at: int = 0) > int",
+            .typedef = "extern fun byte(at: uint = 0) > uint",
             .doc = "Returns the byte value at `at`; the default position is the first byte.",
         },
         .{
@@ -1082,13 +1083,13 @@ pub const ObjString = struct {
         .{
             .name = "indexOf",
             .native = buzz_builtin.str.indexOf,
-            .typedef = "extern fun indexOf(needle: str) > int?",
+            .typedef = "extern fun indexOf(needle: str) > uint?",
             .doc = "Returns the byte index of the first `needle` occurrence, or null when absent.",
         },
         .{
             .name = "len",
             .native = buzz_builtin.str.len,
-            .typedef = "extern fun len() > int",
+            .typedef = "extern fun len() > uint",
             .doc = "Returns the byte length of the string.",
         },
         .{
@@ -1100,7 +1101,7 @@ pub const ObjString = struct {
         .{
             .name = "repeat",
             .native = buzz_builtin.str.repeat,
-            .typedef = "extern fun repeat(n: int) > str",
+            .typedef = "extern fun repeat(n: uint) > str",
             .doc = "Returns the string repeated `n` times.",
         },
         .{
@@ -1124,7 +1125,7 @@ pub const ObjString = struct {
         .{
             .name = "sub",
             .native = buzz_builtin.str.sub,
-            .typedef = "extern fun sub(start: int, len: int?) > str",
+            .typedef = "extern fun sub(start: uint, len: uint?) > str",
             .doc = "Returns a byte slice starting at `start` with optional length `len`.",
         },
         .{
@@ -1148,7 +1149,7 @@ pub const ObjString = struct {
         .{
             .name = "utf8Len",
             .native = buzz_builtin.str.utf8Len,
-            .typedef = "extern fun utf8Len() > int",
+            .typedef = "extern fun utf8Len() > uint",
             .doc = "Returns the number of UTF-8 codepoints in the string.",
         },
         .{
@@ -1654,6 +1655,10 @@ pub const ObjObjectInstance = struct {
                 field.obj().cast(ObjEnumInstance, .EnumInstance).?.case
             else
                 field.integer(),
+            UnsignedInteger => if (field.isObj())
+                field.obj().cast(ObjEnumInstance, .EnumInstance).?.case
+            else
+                field.unsignedInteger(),
             Double => field.double(),
             bool => field.boolean(),
             else => @compileError("Only scalar types are possible, got " ++ @typeName(T)),
@@ -2384,7 +2389,7 @@ pub const ObjList = struct {
                 try parameters.put(
                     parser.gc.allocator,
                     try parser.gc.copyString("at"),
-                    parser.gc.type_registry.int_type,
+                    parser.gc.type_registry.uint_type,
                 );
 
                 const native_type = try parser.gc.type_registry.getTypeDef(
@@ -2428,7 +2433,7 @@ pub const ObjList = struct {
                                 .id = ObjFunction.FunctionDef.nextId(),
                                 .script_name = try parser.gc.copyString("builtin"),
                                 .name = try parser.gc.copyString("len"),
-                                .return_type = parser.gc.type_registry.int_type,
+                                .return_type = parser.gc.type_registry.uint_type,
                                 .yield_type = parser.gc.type_registry.void_type,
                                 .function_type = .Extern,
                             },
@@ -2456,7 +2461,7 @@ pub const ObjList = struct {
                 try parameters.put(
                     parser.gc.allocator,
                     try parser.gc.copyString("start"),
-                    parser.gc.type_registry.int_type,
+                    parser.gc.type_registry.uint_type,
                 );
 
                 const len_str = try parser.gc.copyString("len");
@@ -2465,7 +2470,7 @@ pub const ObjList = struct {
                     len_str,
                     try parser.gc.type_registry.getTypeDef(
                         .{
-                            .def_type = .Integer,
+                            .def_type = .UnsignedInteger,
                             .optional = true,
                         },
                     ),
@@ -2666,7 +2671,7 @@ pub const ObjList = struct {
                 try parameters.put(
                     parser.gc.allocator,
                     try parser.gc.copyString("index"),
-                    parser.gc.type_registry.int_type,
+                    parser.gc.type_registry.uint_type,
                 );
 
                 // `value` arg is of item_type
@@ -2741,7 +2746,7 @@ pub const ObjList = struct {
                 try callback_parameters.put(
                     parser.gc.allocator,
                     try parser.gc.copyString("index"),
-                    parser.gc.type_registry.int_type,
+                    parser.gc.type_registry.uint_type,
                 );
                 try callback_parameters.put(
                     parser.gc.allocator,
@@ -2824,7 +2829,7 @@ pub const ObjList = struct {
                 try callback_parameters.put(
                     parser.gc.allocator,
                     try parser.gc.copyString("index"),
-                    parser.gc.type_registry.int_type,
+                    parser.gc.type_registry.uint_type,
                 );
                 try callback_parameters.put(
                     parser.gc.allocator,
@@ -2913,7 +2918,7 @@ pub const ObjList = struct {
                 try callback_parameters.put(
                     parser.gc.allocator,
                     try parser.gc.copyString("index"),
-                    parser.gc.type_registry.int_type,
+                    parser.gc.type_registry.uint_type,
                 );
 
                 try callback_parameters.put(
@@ -2996,7 +3001,7 @@ pub const ObjList = struct {
                 try callback_parameters.put(
                     parser.gc.allocator,
                     try parser.gc.copyString("index"),
-                    parser.gc.type_registry.int_type,
+                    parser.gc.type_registry.uint_type,
                 );
                 try callback_parameters.put(
                     parser.gc.allocator,
@@ -3264,7 +3269,7 @@ pub const ObjRange = struct {
         .{
             .name = "len",
             .native = buzz_builtin.range.len,
-            .typedef = "extern fun len() > int",
+            .typedef = "extern fun len() > uint",
             .doc = "Returns the number of integer values covered by the range.",
         },
         .{
@@ -3574,7 +3579,7 @@ pub const ObjMap = struct {
                                 .id = ObjFunction.FunctionDef.nextId(),
                                 .script_name = try parser.gc.copyString("builtin"),
                                 .name = try parser.gc.copyString("size"),
-                                .return_type = parser.gc.type_registry.int_type,
+                                .return_type = parser.gc.type_registry.uint_type,
                                 .yield_type = parser.gc.type_registry.void_type,
                                 .function_type = .Extern,
                             },
@@ -4509,6 +4514,7 @@ pub const ObjTypeDef = struct {
         Boolean,
         Double,
         Integer,
+        UnsignedInteger,
         Pattern,
         String,
         Type, // Something that holds a type, not an actual type
@@ -4543,6 +4549,7 @@ pub const ObjTypeDef = struct {
         Boolean: void,
         Double: void,
         Integer: void,
+        UnsignedInteger: void,
         Pattern: void,
         String: void,
         Type: void,
@@ -4642,6 +4649,7 @@ pub const ObjTypeDef = struct {
         const result = switch (self.def_type) {
             .Boolean,
             .Integer,
+            .UnsignedInteger,
             .Double,
             .String,
             .Pattern,
@@ -5184,6 +5192,7 @@ pub const ObjTypeDef = struct {
             .UserData => try writer.writeAll("ud"),
             .Boolean => try writer.writeAll("bool"),
             .Integer => try writer.writeAll("int"),
+            .UnsignedInteger => try writer.writeAll("uint"),
             .Double => try writer.writeAll("double"),
             .String => try writer.writeAll("str"),
             .Pattern => try writer.writeAll("pat"),
@@ -5672,6 +5681,7 @@ pub const ObjTypeDef = struct {
         return switch (expected) {
             .Boolean,
             .Integer,
+            .UnsignedInteger,
             .Double,
             .String,
             .Void,
@@ -5807,6 +5817,7 @@ pub const ObjTypeDef = struct {
             .Boolean,
             .Double,
             .Integer,
+            .UnsignedInteger,
             .Pattern,
             .String,
             .Type,

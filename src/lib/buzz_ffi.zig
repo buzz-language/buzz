@@ -9,7 +9,7 @@ pub export fn alignOf(ctx: *api.NativeCtx) callconv(.c) c_int {
     const zig_type = ctx.vm.bz_zigType(zig_type_str, len, &expected_type);
 
     if (zig_type) |ztype| {
-        ctx.vm.bz_push(api.Value.fromInteger(@intCast(ztype.bz_zigTypeAlignment())));
+        ctx.vm.bz_push(api.Value.fromUnsignedInteger(@intCast(ztype.bz_zigTypeAlignment())));
     } else {
         var msg = std.Io.Writer.Allocating.init(api.VM.allocator);
         defer msg.deinit();
@@ -46,7 +46,7 @@ pub export fn sizeOf(ctx: *api.NativeCtx) callconv(.c) c_int {
     const zig_type = ctx.vm.bz_zigType(zig_type_str, len, &expected_type);
 
     if (zig_type) |ztype| {
-        ctx.vm.bz_push(api.Value.fromInteger(@intCast(ztype.bz_zigTypeSize())));
+        ctx.vm.bz_push(api.Value.fromUnsignedInteger(@intCast(ztype.bz_zigTypeSize())));
     } else {
         var msg = std.Io.Writer.Allocating.init(api.VM.allocator);
         defer msg.deinit();
@@ -80,7 +80,7 @@ pub export fn sizeOfStruct(ctx: *api.NativeCtx) callconv(.c) c_int {
     const type_def = ctx.vm.bz_peek(0);
 
     ctx.vm.bz_push(
-        api.Value.fromInteger(@intCast(type_def.bz_containerTypeSize())),
+        api.Value.fromUnsignedInteger(@intCast(type_def.bz_containerTypeSize())),
     );
 
     return 1;
@@ -90,7 +90,7 @@ pub export fn alignOfStruct(ctx: *api.NativeCtx) callconv(.c) c_int {
     const type_def = ctx.vm.bz_peek(0);
 
     ctx.vm.bz_push(
-        api.Value.fromInteger(@intCast(type_def.bz_containerTypeAlign())),
+        api.Value.fromUnsignedInteger(@intCast(type_def.bz_containerTypeAlign())),
     );
 
     return 1;

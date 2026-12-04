@@ -1,4 +1,4 @@
-// `match` condition must be of type `int`, `double`, `rg` or `type`
+// `match` condition must be of type `int`, `uint`, `double`, `rg` or `type`
 import "buzz:std";
 
 test "match number condition type" {

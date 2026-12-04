@@ -1,4 +1,4 @@
-// Bad value type: got type `int`, expected `Yo`
+// Bad value type: got type `uint`, expected `Yo`
 object Yo {
     name: str,
 }

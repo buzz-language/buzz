@@ -43,8 +43,8 @@ fun generateVoronoi(
     foreach (y in 0..width) {
         foreach (x in 0..height) {
             var dmin = hypot(x: width - 1, y: height - 1);
-            var j = -1;
-            foreach (i in 0..numCells) {
+            var j: uint = 0;
+            for (i: uint = 0; i < numCells; i = i + 1) {
                 final d = hypot(x: nx[i] - x, y: ny[i] - y);
                 if (d < dmin) {
                     dmin = d;
@@ -66,15 +66,15 @@ fun generateVoronoi(
         },
     );
 
-    foreach (b in 0..numCells) {
+    for (b: uint = 0; b < numCells; b = b + 1) {
         renderer.drawPoint(x: nx[b], y: ny[b]);
     }
 }
 
 fun main() > void !> SDLError {
-    final width = 400;
-    final height = 400;
-    final numCells = 50;
+    final width: int = 400;
+    final height: int = 400;
+    final numCells: int = 50;
 
     final sdl = SDL.init([ .Video ]);
 

@@ -141,6 +141,7 @@ const generators = std.EnumArray(Ast.Node.Tag, ?NodeGen).init(
         .If = generateIf,
         .Import = generateImport,
         .Integer = generateInteger,
+        .UnsignedInteger = generateUnsignedInteger,
         .Is = generateIs,
         .List = generateList,
         .ListType = null,
@@ -741,27 +742,42 @@ fn generateBinary(self: *Self, node: Ast.Node.Index, breaks: ?*Breaks) Error!Gen
         .Ampersand => {
             _ = try self.generateNode(components.left, breaks);
             _ = try self.generateNode(components.right, breaks);
-            try self.OP_BAND(locations[node]);
+            try (if (left_type.def_type == .UnsignedInteger)
+                self.OP_BAND_U(locations[node])
+            else
+                self.OP_BAND(locations[node]));
         },
         .Bor => {
             _ = try self.generateNode(components.left, breaks);
             _ = try self.generateNode(components.right, breaks);
-            try self.OP_BOR(locations[node]);
+            try (if (left_type.def_type == .UnsignedInteger)
+                self.OP_BOR_U(locations[node])
+            else
+                self.OP_BOR(locations[node]));
         },
         .Xor => {
             _ = try self.generateNode(components.left, breaks);
             _ = try self.generateNode(components.right, breaks);
-            try self.OP_XOR(locations[node]);
+            try (if (left_type.def_type == .UnsignedInteger)
+                self.OP_XOR_U(locations[node])
+            else
+                self.OP_XOR(locations[node]));
         },
         .ShiftLeft => {
             _ = try self.generateNode(components.left, breaks);
             _ = try self.generateNode(components.right, breaks);
-            try self.OP_SHL(locations[node]);
+            try (if (left_type.def_type == .UnsignedInteger)
+                self.OP_SHL_U(locations[node])
+            else
+                self.OP_SHL(locations[node]));
         },
         .ShiftRight => {
             _ = try self.generateNode(components.left, breaks);
             _ = try self.generateNode(components.right, breaks);
-            try self.OP_SHR(locations[node]);
+            try (if (left_type.def_type == .UnsignedInteger)
+                self.OP_SHR_U(locations[node])
+            else
+                self.OP_SHR(locations[node]));
         },
         .Greater => {
             _ = try self.generateNode(components.left, breaks);
@@ -804,6 +820,7 @@ fn generateBinary(self: *Self, node: Ast.Node.Index, breaks: ?*Breaks) Error!Gen
                 .List => .OP_ADD_LIST,
                 .Map => .OP_ADD_MAP,
                 .Integer => .OP_ADD_I,
+                .UnsignedInteger => .OP_ADD_U,
                 .Double => .OP_ADD_F,
                 else => other: {
                     std.debug.assert(self.reporter.last_error != null);
@@ -816,41 +833,41 @@ fn generateBinary(self: *Self, node: Ast.Node.Index, breaks: ?*Breaks) Error!Gen
             _ = try self.generateNode(components.left, breaks);
             _ = try self.generateNode(components.right, breaks);
 
-            if (left_type.def_type == .Integer) {
-                try self.OP_SUBTRACT_I(locations[node]);
-            } else {
-                try self.OP_SUBTRACT_F(locations[node]);
-            }
+            try switch (left_type.def_type) {
+                .Integer => self.OP_SUBTRACT_I(locations[node]),
+                .UnsignedInteger => self.OP_SUBTRACT_U(locations[node]),
+                else => self.OP_SUBTRACT_F(locations[node]),
+            };
         },
         .Star => {
             _ = try self.generateNode(components.left, breaks);
             _ = try self.generateNode(components.right, breaks);
 
-            if (left_type.def_type == .Integer) {
-                try self.OP_MULTIPLY_I(locations[node]);
-            } else {
-                try self.OP_MULTIPLY_F(locations[node]);
-            }
+            try switch (left_type.def_type) {
+                .Integer => self.OP_MULTIPLY_I(locations[node]),
+                .UnsignedInteger => self.OP_MULTIPLY_U(locations[node]),
+                else => self.OP_MULTIPLY_F(locations[node]),
+            };
         },
         .Slash => {
             _ = try self.generateNode(components.left, breaks);
             _ = try self.generateNode(components.right, breaks);
 
-            if (left_type.def_type == .Integer) {
-                try self.OP_DIVIDE_I(locations[node]);
-            } else {
-                try self.OP_DIVIDE_F(locations[node]);
-            }
+            try switch (left_type.def_type) {
+                .Integer => self.OP_DIVIDE_I(locations[node]),
+                .UnsignedInteger => self.OP_DIVIDE_U(locations[node]),
+                else => self.OP_DIVIDE_F(locations[node]),
+            };
         },
         .Percent => {
             _ = try self.generateNode(components.left, breaks);
             _ = try self.generateNode(components.right, breaks);
 
-            if (left_type.def_type == .Integer) {
-                try self.OP_MOD_I(locations[node]);
-            } else {
-                try self.OP_MOD_F(locations[node]);
-            }
+            try switch (left_type.def_type) {
+                .Integer => self.OP_MOD_I(locations[node]),
+                .UnsignedInteger => self.OP_MOD_U(locations[node]),
+                else => self.OP_MOD_F(locations[node]),
+            };
         },
         .And => {
             _ = try self.generateNode(components.left, breaks);
@@ -1508,6 +1525,7 @@ fn generateDot(self: *Self, node: Ast.Node.Index, breaks: ?*Breaks) Error!Genera
                     switch (tags[assign_token]) {
                         .PlusEqual => switch (type_defs[value].?.def_type) {
                             .Integer => try self.OP_ADD_I(locations[value]),
+                            .UnsignedInteger => try self.OP_ADD_U(locations[value]),
                             .Double => try self.OP_ADD_F(locations[value]),
                             .List => try self.OP_ADD_LIST(locations[value]),
                             .Map => try self.OP_ADD_MAP(locations[value]),
@@ -1516,26 +1534,45 @@ fn generateDot(self: *Self, node: Ast.Node.Index, breaks: ?*Breaks) Error!Genera
                         },
                         .MinusEqual => switch (type_defs[value].?.def_type) {
                             .Integer => try self.OP_SUBTRACT_I(locations[value]),
+                            .UnsignedInteger => try self.OP_SUBTRACT_U(locations[value]),
                             .Double => try self.OP_SUBTRACT_F(locations[value]),
                             else => {},
                         },
                         .StarEqual => switch (type_defs[value].?.def_type) {
                             .Integer => try self.OP_MULTIPLY_I(locations[value]),
+                            .UnsignedInteger => try self.OP_MULTIPLY_U(locations[value]),
                             .Double => try self.OP_MULTIPLY_F(locations[value]),
                             else => {},
                         },
                         .SlashEqual => switch (type_defs[value].?.def_type) {
                             .Integer => try self.OP_DIVIDE_I(locations[value]),
+                            .UnsignedInteger => try self.OP_DIVIDE_U(locations[value]),
                             .Double => try self.OP_DIVIDE_F(locations[value]),
                             else => {},
                         },
-                        .ShiftRightEqual => try self.OP_SHR(locations[value]),
-                        .ShiftLeftEqual => try self.OP_SHL(locations[value]),
-                        .XorEqual => try self.OP_XOR(locations[value]),
-                        .BorEqual => try self.OP_BOR(locations[value]),
-                        .AmpersandEqual => try self.OP_BAND(locations[value]),
+                        .ShiftRightEqual => if (type_defs[value].?.def_type == .UnsignedInteger)
+                            try self.OP_SHR_U(locations[value])
+                        else
+                            try self.OP_SHR(locations[value]),
+                        .ShiftLeftEqual => if (type_defs[value].?.def_type == .UnsignedInteger)
+                            try self.OP_SHL_U(locations[value])
+                        else
+                            try self.OP_SHL(locations[value]),
+                        .XorEqual => if (type_defs[value].?.def_type == .UnsignedInteger)
+                            try self.OP_XOR_U(locations[value])
+                        else
+                            try self.OP_XOR(locations[value]),
+                        .BorEqual => if (type_defs[value].?.def_type == .UnsignedInteger)
+                            try self.OP_BOR_U(locations[value])
+                        else
+                            try self.OP_BOR(locations[value]),
+                        .AmpersandEqual => if (type_defs[value].?.def_type == .UnsignedInteger)
+                            try self.OP_BAND_U(locations[value])
+                        else
+                            try self.OP_BAND(locations[value]),
                         .PercentEqual => switch (type_defs[value].?.def_type) {
                             .Integer => try self.OP_MOD_I(locations[value]),
+                            .UnsignedInteger => try self.OP_MOD_U(locations[value]),
                             .Double => try self.OP_MOD_F(locations[value]),
                             else => {},
                         },
@@ -2632,7 +2669,9 @@ fn generateMatch(self: *Self, node: Ast.Node.Index, breaks: ?*Breaks) Error!Gene
 
             // Depending on the value and condition type we might wanna do more than simple `==`
             if (!condition_type_def.optional and condition_type_def.def_type == .Range and
-                (value_type_def.def_type == .Integer or value_type_def.def_type == .Double) and
+                (value_type_def.def_type == .Integer or
+                    value_type_def.def_type == .UnsignedInteger or
+                    value_type_def.def_type == .Double) and
                 !value_type_def.optional)
             {
                 try self.matchNumberInRange(condition, breaks);
@@ -2800,6 +2839,22 @@ fn generateInteger(self: *Self, node: Ast.Node.Index, _: ?*Breaks) Error!Generat
     return .{};
 }
 
+fn generateUnsignedInteger(self: *Self, node: Ast.Node.Index, _: ?*Breaks) Error!GeneratedNode {
+    try self.emitConstant(
+        self.ast.nodes.items(.location)[node],
+        try self.ast.typeCheckAndToValue(
+            node,
+            &self.reporter,
+            self.gc,
+        ),
+    );
+
+    try self.patchOptJumps(node);
+    try self.endScope(node);
+
+    return .{};
+}
+
 fn generateIs(self: *Self, node: Ast.Node.Index, breaks: ?*Breaks) Error!GeneratedNode {
     const components = self.ast.nodes.items(.components)[node].Is;
     const location = self.ast.nodes.items(.location)[node];
@@ -2933,6 +2988,7 @@ fn generateNamedVariable(self: *Self, node: Ast.Node.Index, breaks: ?*Breaks) Er
         switch (tags[components.assign_token.?]) {
             .PlusEqual => switch (type_defs[value].?.def_type) {
                 .Integer => try self.OP_ADD_I(locations[value]),
+                .UnsignedInteger => try self.OP_ADD_U(locations[value]),
                 .Double => try self.OP_ADD_F(locations[value]),
                 .List => try self.OP_ADD_LIST(locations[value]),
                 .Map => try self.OP_ADD_MAP(locations[value]),
@@ -2941,26 +2997,45 @@ fn generateNamedVariable(self: *Self, node: Ast.Node.Index, breaks: ?*Breaks) Er
             },
             .MinusEqual => switch (type_defs[value].?.def_type) {
                 .Integer => try self.OP_SUBTRACT_I(locations[value]),
+                .UnsignedInteger => try self.OP_SUBTRACT_U(locations[value]),
                 .Double => try self.OP_SUBTRACT_F(locations[value]),
                 else => {},
             },
             .StarEqual => switch (type_defs[value].?.def_type) {
                 .Integer => try self.OP_MULTIPLY_I(locations[value]),
+                .UnsignedInteger => try self.OP_MULTIPLY_U(locations[value]),
                 .Double => try self.OP_MULTIPLY_F(locations[value]),
                 else => {},
             },
             .SlashEqual => switch (type_defs[value].?.def_type) {
                 .Integer => try self.OP_DIVIDE_I(locations[value]),
+                .UnsignedInteger => try self.OP_DIVIDE_U(locations[value]),
                 .Double => try self.OP_DIVIDE_F(locations[value]),
                 else => {},
             },
-            .ShiftRightEqual => try self.OP_SHR(locations[value]),
-            .ShiftLeftEqual => try self.OP_SHL(locations[value]),
-            .XorEqual => try self.OP_XOR(locations[value]),
-            .BorEqual => try self.OP_BOR(locations[value]),
-            .AmpersandEqual => try self.OP_BAND(locations[value]),
+            .ShiftRightEqual => if (type_defs[value].?.def_type == .UnsignedInteger)
+                try self.OP_SHR_U(locations[value])
+            else
+                try self.OP_SHR(locations[value]),
+            .ShiftLeftEqual => if (type_defs[value].?.def_type == .UnsignedInteger)
+                try self.OP_SHL_U(locations[value])
+            else
+                try self.OP_SHL(locations[value]),
+            .XorEqual => if (type_defs[value].?.def_type == .UnsignedInteger)
+                try self.OP_XOR_U(locations[value])
+            else
+                try self.OP_XOR(locations[value]),
+            .BorEqual => if (type_defs[value].?.def_type == .UnsignedInteger)
+                try self.OP_BOR_U(locations[value])
+            else
+                try self.OP_BOR(locations[value]),
+            .AmpersandEqual => if (type_defs[value].?.def_type == .UnsignedInteger)
+                try self.OP_BAND_U(locations[value])
+            else
+                try self.OP_BAND(locations[value]),
             .PercentEqual => switch (type_defs[value].?.def_type) {
                 .Integer => try self.OP_MOD_I(locations[value]),
+                .UnsignedInteger => try self.OP_MOD_U(locations[value]),
                 .Double => try self.OP_MOD_F(locations[value]),
                 else => {},
             },
@@ -3367,6 +3442,7 @@ fn generateSubscript(self: *Self, node: Ast.Node.Index, breaks: ?*Breaks) Error!
         switch (tags[components.assign_token.?]) {
             .PlusEqual => switch (type_defs[value].?.def_type) {
                 .Integer => try self.OP_ADD_I(locations[value]),
+                .UnsignedInteger => try self.OP_ADD_U(locations[value]),
                 .Double => try self.OP_ADD_F(locations[value]),
                 .List => try self.OP_ADD_LIST(locations[value]),
                 .Map => try self.OP_ADD_MAP(locations[value]),
@@ -3375,26 +3451,45 @@ fn generateSubscript(self: *Self, node: Ast.Node.Index, breaks: ?*Breaks) Error!
             },
             .MinusEqual => switch (type_defs[value].?.def_type) {
                 .Integer => try self.OP_SUBTRACT_I(locations[value]),
+                .UnsignedInteger => try self.OP_SUBTRACT_U(locations[value]),
                 .Double => try self.OP_SUBTRACT_F(locations[value]),
                 else => {},
             },
             .StarEqual => switch (type_defs[value].?.def_type) {
                 .Integer => try self.OP_MULTIPLY_I(locations[value]),
+                .UnsignedInteger => try self.OP_MULTIPLY_U(locations[value]),
                 .Double => try self.OP_MULTIPLY_F(locations[value]),
                 else => {},
             },
             .SlashEqual => switch (type_defs[value].?.def_type) {
                 .Integer => try self.OP_DIVIDE_I(locations[value]),
+                .UnsignedInteger => try self.OP_DIVIDE_U(locations[value]),
                 .Double => try self.OP_DIVIDE_F(locations[value]),
                 else => {},
             },
-            .ShiftRightEqual => try self.OP_SHR(locations[value]),
-            .ShiftLeftEqual => try self.OP_SHL(locations[value]),
-            .XorEqual => try self.OP_XOR(locations[value]),
-            .BorEqual => try self.OP_BOR(locations[value]),
-            .AmpersandEqual => try self.OP_BAND(locations[value]),
+            .ShiftRightEqual => if (type_defs[value].?.def_type == .UnsignedInteger)
+                try self.OP_SHR_U(locations[value])
+            else
+                try self.OP_SHR(locations[value]),
+            .ShiftLeftEqual => if (type_defs[value].?.def_type == .UnsignedInteger)
+                try self.OP_SHL_U(locations[value])
+            else
+                try self.OP_SHL(locations[value]),
+            .XorEqual => if (type_defs[value].?.def_type == .UnsignedInteger)
+                try self.OP_XOR_U(locations[value])
+            else
+                try self.OP_XOR(locations[value]),
+            .BorEqual => if (type_defs[value].?.def_type == .UnsignedInteger)
+                try self.OP_BOR_U(locations[value])
+            else
+                try self.OP_BOR(locations[value]),
+            .AmpersandEqual => if (type_defs[value].?.def_type == .UnsignedInteger)
+                try self.OP_BAND_U(locations[value])
+            else
+                try self.OP_BAND(locations[value]),
             .PercentEqual => switch (type_defs[value].?.def_type) {
                 .Integer => try self.OP_MOD_I(locations[value]),
+                .UnsignedInteger => try self.OP_MOD_U(locations[value]),
                 .Double => try self.OP_MOD_F(locations[value]),
                 else => {},
             },
@@ -3633,10 +3728,15 @@ fn generateUnary(self: *Self, node: Ast.Node.Index, breaks: ?*Breaks) Error!Gene
     _ = try self.generateNode(components.expression, breaks);
 
     switch (components.operator) {
-        .Bnot => try self.OP_BNOT(location),
+        .Bnot => if (expression_type_def.def_type == .UnsignedInteger)
+            try self.OP_BNOT_U(location)
+        else
+            try self.OP_BNOT(location),
         .Bang => try self.OP_NOT(location),
         .Minus => if (expression_type_def.def_type == .Integer)
             try self.OP_NEGATE_I(location)
+        else if (expression_type_def.def_type == .UnsignedInteger)
+            try self.OP_NEGATE_U(location)
         else if (expression_type_def.def_type == .Double)
             try self.OP_NEGATE_F(location),
         else => unreachable,
@@ -3924,6 +4024,11 @@ fn OP_ADD_I(self: *Self, location: Ast.TokenIndex) !void {
     try self.emitOpCode(location, .OP_ADD_I);
 }
 
+/// Emits wrapping unsigned integer addition.
+fn OP_ADD_U(self: *Self, location: Ast.TokenIndex) !void {
+    try self.emitOpCode(location, .OP_ADD_U);
+}
+
 fn OP_ADD_STRING(self: *Self, location: Ast.TokenIndex) !void {
     try self.emitOpCode(location, .OP_ADD_STRING);
 }
@@ -3938,6 +4043,11 @@ fn OP_ADD_MAP(self: *Self, location: Ast.TokenIndex) !void {
 
 fn OP_SUBTRACT_I(self: *Self, location: Ast.TokenIndex) !void {
     try self.emitOpCode(location, .OP_SUBTRACT_I);
+}
+
+/// Emits wrapping unsigned integer subtraction.
+fn OP_SUBTRACT_U(self: *Self, location: Ast.TokenIndex) !void {
+    try self.emitOpCode(location, .OP_SUBTRACT_U);
 }
 
 fn OP_SUBTRACT_F(self: *Self, location: Ast.TokenIndex) !void {
@@ -3956,12 +4066,22 @@ fn OP_MULTIPLY_I(self: *Self, location: Ast.TokenIndex) !void {
     try self.emitOpCode(location, .OP_MULTIPLY_I);
 }
 
+/// Emits wrapping unsigned integer multiplication.
+fn OP_MULTIPLY_U(self: *Self, location: Ast.TokenIndex) !void {
+    try self.emitOpCode(location, .OP_MULTIPLY_U);
+}
+
 fn OP_MULTIPLY_F(self: *Self, location: Ast.TokenIndex) !void {
     try self.emitOpCode(location, .OP_MULTIPLY_F);
 }
 
 fn OP_DIVIDE_I(self: *Self, location: Ast.TokenIndex) !void {
     try self.emitOpCode(location, .OP_DIVIDE_I);
+}
+
+/// Emits unsigned integer division.
+fn OP_DIVIDE_U(self: *Self, location: Ast.TokenIndex) !void {
+    try self.emitOpCode(location, .OP_DIVIDE_U);
 }
 
 fn OP_DIVIDE_F(self: *Self, location: Ast.TokenIndex) !void {
@@ -3976,6 +4096,11 @@ fn OP_NEGATE_I(self: *Self, location: Ast.TokenIndex) !void {
     try self.emitOpCode(location, .OP_NEGATE_I);
 }
 
+/// Emits unsigned-to-signed negation.
+fn OP_NEGATE_U(self: *Self, location: Ast.TokenIndex) !void {
+    try self.emitOpCode(location, .OP_NEGATE_U);
+}
+
 fn OP_NEGATE_F(self: *Self, location: Ast.TokenIndex) !void {
     try self.emitOpCode(location, .OP_NEGATE_F);
 }
@@ -3984,28 +4109,63 @@ fn OP_BAND(self: *Self, location: Ast.TokenIndex) !void {
     try self.emitOpCode(location, .OP_BAND);
 }
 
+/// Emits unsigned bitwise AND.
+fn OP_BAND_U(self: *Self, location: Ast.TokenIndex) !void {
+    try self.emitOpCode(location, .OP_BAND_U);
+}
+
 fn OP_BOR(self: *Self, location: Ast.TokenIndex) !void {
     try self.emitOpCode(location, .OP_BOR);
+}
+
+/// Emits unsigned bitwise OR.
+fn OP_BOR_U(self: *Self, location: Ast.TokenIndex) !void {
+    try self.emitOpCode(location, .OP_BOR_U);
 }
 
 fn OP_XOR(self: *Self, location: Ast.TokenIndex) !void {
     try self.emitOpCode(location, .OP_XOR);
 }
 
+/// Emits unsigned bitwise XOR.
+fn OP_XOR_U(self: *Self, location: Ast.TokenIndex) !void {
+    try self.emitOpCode(location, .OP_XOR_U);
+}
+
 fn OP_BNOT(self: *Self, location: Ast.TokenIndex) !void {
     try self.emitOpCode(location, .OP_BNOT);
+}
+
+/// Emits unsigned bitwise complement.
+fn OP_BNOT_U(self: *Self, location: Ast.TokenIndex) !void {
+    try self.emitOpCode(location, .OP_BNOT_U);
 }
 
 fn OP_SHL(self: *Self, location: Ast.TokenIndex) !void {
     try self.emitOpCode(location, .OP_SHL);
 }
 
+/// Emits an unsigned left shift.
+fn OP_SHL_U(self: *Self, location: Ast.TokenIndex) !void {
+    try self.emitOpCode(location, .OP_SHL_U);
+}
+
 fn OP_SHR(self: *Self, location: Ast.TokenIndex) !void {
     try self.emitOpCode(location, .OP_SHR);
 }
 
+/// Emits a logical unsigned right shift.
+fn OP_SHR_U(self: *Self, location: Ast.TokenIndex) !void {
+    try self.emitOpCode(location, .OP_SHR_U);
+}
+
 fn OP_MOD_I(self: *Self, location: Ast.TokenIndex) !void {
     try self.emitOpCode(location, .OP_MOD_I);
+}
+
+/// Emits unsigned integer remainder.
+fn OP_MOD_U(self: *Self, location: Ast.TokenIndex) !void {
+    try self.emitOpCode(location, .OP_MOD_U);
 }
 
 fn OP_MOD_F(self: *Self, location: Ast.TokenIndex) !void {

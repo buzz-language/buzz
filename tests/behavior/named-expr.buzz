@@ -2,7 +2,7 @@ import "buzz:std";
 
 object Person {
     name: str,
-    age: int,
+    age: uint,
     sex: bool,
 }
 
@@ -22,7 +22,7 @@ test "Named expr object properties" {
     );
 }
 
-fun hello(name: str, age: int, sex: bool) > Person {
+fun hello(name: str, age: uint, sex: bool) > Person {
     return Person{
         name,
         age,

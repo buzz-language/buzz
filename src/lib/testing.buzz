@@ -3,7 +3,7 @@ namespace testing;
 import "buzz:os";
 import "buzz:io";
 
-enum<int> Color {
+enum<uint> Color {
     // attributes
     reset = 0,
     bright = 1,
@@ -139,22 +139,22 @@ export object Tester {
     }
 
     /// @return number of failed assertions
-    fun failedAsserts() => this.asserts.reduce::<int>(
-        fun (_: int, success: bool, accumulator: int) => accumulator
+    fun failedAsserts() => this.asserts.reduce::<uint>(
+        fun (_: uint, success: bool, accumulator: uint) => accumulator
             + if (success) 0 else 1,
         initial: 0,
     );
 
     /// @return number of failed tests
-    fun failedTests() => this.tests.reduce::<int>(
-        fun (_: int, success: bool, accumulator: int) => accumulator
+    fun failedTests() => this.tests.reduce::<uint>(
+        fun (_: uint, success: bool, accumulator: uint) => accumulator
             + if (success) 0 else 1,
         initial: 0,
     );
 
     /// @return number of succeeded tests
-    fun succeededTests() => this.tests.reduce::<int>(
-        fun (_: int, success: bool, accumulator: int) => accumulator
+    fun succeededTests() => this.tests.reduce::<uint>(
+        fun (_: uint, success: bool, accumulator: uint) => accumulator
             + if (success) 1 else 0,
         initial: 0,
     );

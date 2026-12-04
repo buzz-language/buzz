@@ -22,15 +22,16 @@ test "Binary operators for strings" {
 }
 
 test "Unary operators (constant folded)" {
+    final signed: int = 15;
     std\assert(-12 < 0, message: "negate operator");
     std\assert(!false, message: "not operator");
-    std\assert(~15 == -16, message: "~");
+    std\assert(~signed == -16, message: "~");
 }
 
 test "Unary operators" {
     final a = 12;
     final b = false;
-    final c = 15;
+    final c: int = 15;
 
     std\assert(-a < 0, message: "negate operator");
     std\assert(!b, message: "not operator");

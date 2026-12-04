@@ -20,7 +20,7 @@ pub fn len(ctx: *o.NativeCtx) callconv(.c) c_int {
     const str = o.ObjString.cast(ctx.vm.peek(0).obj()).?;
 
     ctx.vm.push(
-        v.Value.fromInteger(
+        .fromUnsignedInteger(
             @intCast(str.string.len),
         ),
     );
@@ -32,7 +32,7 @@ pub fn utf8Len(ctx: *o.NativeCtx) callconv(.c) c_int {
     const str = o.ObjString.cast(ctx.vm.peek(0).obj()).?;
 
     ctx.vm.push(
-        v.Value.fromInteger(
+        .fromUnsignedInteger(
             @intCast(std.unicode.utf8CountCodepoints(str.string) catch 0),
         ),
     );
@@ -44,7 +44,7 @@ pub fn utf8Valid(ctx: *o.NativeCtx) callconv(.c) c_int {
     const str = o.ObjString.cast(ctx.vm.peek(0).obj()).?;
 
     ctx.vm.push(
-        v.Value.fromBoolean(
+        .fromBoolean(
             std.unicode.utf8ValidateSlice(str.string),
         ),
     );
@@ -104,7 +104,7 @@ pub fn utf8Codepoints(ctx: *o.NativeCtx) callconv(.c) c_int {
 
 pub fn repeat(ctx: *o.NativeCtx) callconv(.c) c_int {
     const str = o.ObjString.cast(ctx.vm.peek(1).obj()).?;
-    const n = ctx.vm.peek(0).integer();
+    const n = ctx.vm.peek(0).unsignedInteger();
 
     var new_string = std.ArrayList(u8).empty;
     var i: usize = 0;
@@ -130,13 +130,13 @@ pub fn byte(ctx: *o.NativeCtx) callconv(.c) c_int {
     const index = @min(
         @max(
             0,
-            ctx.vm.peek(0).integer(),
+            ctx.vm.peek(0).unsignedInteger(),
         ),
         self.string.len - 1,
     );
 
     ctx.vm.push(
-        .fromInteger(
+        .fromUnsignedInteger(
             @intCast(self.string[@intCast(index)]),
         ),
     );
@@ -152,7 +152,7 @@ pub fn indexOf(ctx: *o.NativeCtx) callconv(.c) c_int {
 
     ctx.vm.push(
         if (index) |uindex|
-            v.Value.fromInteger(@intCast(uindex))
+            .fromUnsignedInteger(@intCast(uindex))
         else
             v.Value.Null,
     );
@@ -165,7 +165,7 @@ pub fn startsWith(ctx: *o.NativeCtx) callconv(.c) c_int {
     const needle = o.ObjString.cast(ctx.vm.peek(0).obj()).?;
 
     ctx.vm.push(
-        v.Value.fromBoolean(
+        .fromBoolean(
             std.mem.startsWith(u8, self.string, needle.string),
         ),
     );
@@ -178,7 +178,7 @@ pub fn endsWith(ctx: *o.NativeCtx) callconv(.c) c_int {
     const needle = o.ObjString.cast(ctx.vm.peek(0).obj()).?;
 
     ctx.vm.push(
-        v.Value.fromBoolean(
+        .fromBoolean(
             std.mem.endsWith(u8, self.string, needle.string),
         ),
     );
@@ -216,9 +216,9 @@ pub fn sub(ctx: *o.NativeCtx) callconv(.c) c_int {
     const self = o.ObjString.cast(ctx.vm.peek(2).obj()).?;
     const start = @max(
         0,
-        ctx.vm.peek(1).integer(),
+        ctx.vm.peek(1).unsignedInteger(),
     );
-    const upto = if (ctx.vm.peek(0).integerOrNull()) |u|
+    const upto = if (ctx.vm.peek(0).unsignedIntegerOrNull()) |u|
         @max(0, u)
     else
         null;

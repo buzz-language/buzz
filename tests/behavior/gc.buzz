@@ -12,7 +12,7 @@ object Kill {
 }
 
 test "GC, collecting unreferenced objects" {
-    var i = 0;
+    var i: int = 0;
     _ = Kill{}; // Should be kept longer
     while (i < 1000) {
         _ = Kill{ yo = i }; // Should be collected since not referenced anywhere

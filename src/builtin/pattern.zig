@@ -59,7 +59,7 @@ const fake_token: Token = .{
     .offset = 0,
 };
 
-// Return match anonymous object type: obj{ start: int, end: int, capture: str }
+// Return match anonymous object type: obj{ start: uint, end: uint, capture: str }
 fn matchType(vm: *VM) !*o.ObjTypeDef {
     var object_def = o.ObjObject.ObjectDef.init(
         0,
@@ -91,7 +91,7 @@ fn matchType(vm: *VM) !*o.ObjTypeDef {
             .name = "start",
             .index = 2, // because fields will be sorted
             .location = 0,
-            .type_def = vm.gc.type_registry.int_type,
+            .type_def = vm.gc.type_registry.uint_type,
             .final = true,
             .method = false,
             .static = false,
@@ -107,7 +107,7 @@ fn matchType(vm: *VM) !*o.ObjTypeDef {
             .name = "end",
             .index = 1,
             .location = 0,
-            .type_def = vm.gc.type_registry.int_type,
+            .type_def = vm.gc.type_registry.uint_type,
             .final = true,
             .method = false,
             .static = false,
@@ -200,9 +200,9 @@ pub fn rawMatch(self: *o.ObjPattern, vm: *VM, subject: *o.ObjString, offset: *us
                 );
 
                 // start
-                match_instance.fields[2] = v.Value.fromInteger(@intCast(output_vector[2 * i]));
+                match_instance.fields[2] = v.Value.fromUnsignedInteger(@intCast(output_vector[2 * i]));
                 // end
-                match_instance.fields[1] = v.Value.fromInteger(@intCast(output_vector[2 * i + 1]));
+                match_instance.fields[1] = v.Value.fromUnsignedInteger(@intCast(output_vector[2 * i + 1]));
                 // capture
                 match_instance.fields[0] = (try vm.gc.copyString(
                     subject.string[@intCast(output_vector[2 * i])..@intCast(output_vector[2 * i + 1])],
@@ -354,18 +354,13 @@ pub fn matchAgainst(ctx: *o.NativeCtx) callconv(.c) c_int {
     const subject = o.ObjString.cast(ctx.vm.peek(0).obj()).?;
 
     var offset: usize = 0;
-    if (rawMatch(
-        self,
-        ctx.vm,
-        subject,
-        &offset,
-    ) catch {
+    if (rawMatch(self, ctx.vm, subject, &offset) catch {
         ctx.vm.panic("Out of memory");
         unreachable;
     }) |results| {
         ctx.vm.push(results.toValue());
     } else {
-        ctx.vm.push(v.Value.Null);
+        ctx.vm.push(.Null);
     }
 
     return 1;
@@ -445,7 +440,7 @@ pub fn matchAllAgainst(ctx: *o.NativeCtx) callconv(.c) c_int {
     }) |results| {
         ctx.vm.push(results.toValue());
     } else {
-        ctx.vm.push(v.Value.Null);
+        ctx.vm.push(.Null);
     }
 
     return 1;

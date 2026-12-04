@@ -30,7 +30,7 @@ fun infiniteInsteadOfReturn() > int {
 
 /// Exits an outer constant loop through a labeled break inside a nested loop.
 fun labeledBreakOuterLoopFallthrough() > int {
-    var value = 0;
+    var value: int = 0;
     while (true) :outer {
         while (true) {
             value = 10;

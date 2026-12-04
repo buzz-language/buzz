@@ -1,4 +1,4 @@
-// Expected `int` index.
+// Expected `uint` index.
 test "nullable list index" {
     final idx: int? = null;
 
