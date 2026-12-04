@@ -1,4 +1,5 @@
 const std = @import("std");
+const BuildOptions = @import("build_options");
 const Runner = @import("Runner.zig");
 const o = @import("obj.zig");
 const builtin = @import("builtin");
@@ -174,6 +175,7 @@ const HashEntry = struct {
 pub const Manifest = struct {
     name: []const u8,
     version: std.SemanticVersion,
+    buzz_version: std.SemanticVersion,
     source: Source,
     dependencies: std.StringHashMapUnmanaged(Source) = .empty,
     dev_dependencies: std.StringHashMapUnmanaged(Source) = .empty,
@@ -250,6 +252,16 @@ pub const Manifest = struct {
     pub fn fetch(self: Manifest, process: std.process.Init, root_dir: []const u8) !bool {
         const started_at = std.Io.Clock.Timestamp.now(process.io, .awake);
         var stdout = bzio.stdoutWriter(process.io);
+        var stderr = bzio.stderrWriter(process.io);
+
+        if (BuildOptions.version.order(self.buzz_version) == .lt) {
+            stderr.interface.print(
+                "\x1b[31mPackage requires at least buzz {f}\x1b[0m\n",
+                .{self.buzz_version},
+            ) catch {};
+
+            return false;
+        }
 
         const count = self.dependencies.count() + self.dev_dependencies.count();
         if (count > 0) {
@@ -374,7 +386,7 @@ pub const Manifest = struct {
 
         const elapsed = started_at.untilNow(process.io).raw;
         if (failed.items.len > 0) {
-            stdout.interface.print(
+            stderr.interface.print(
                 "\n⛔ {} packages could not be fetched in {f}.\n\n",
                 .{
                     failed.items.len,
@@ -383,7 +395,7 @@ pub const Manifest = struct {
             ) catch {};
 
             for (failed.items) |failure| {
-                stdout.interface.print(
+                stderr.interface.print(
                     "\t\x1b[31m{s}: {s}\x1b[0m\n",
                     .{
                         failure.package,
@@ -392,7 +404,7 @@ pub const Manifest = struct {
                 ) catch {};
             }
 
-            stdout.interface.writeByte('\n') catch {};
+            stderr.interface.writeByte('\n') catch {};
         } else {
             stdout.interface.print(
                 "\n🎉 {} packages fetched in {f}.\n\n",
@@ -560,7 +572,10 @@ pub const Manifest = struct {
 
     pub fn fromValue(value: v.Value, allocator: std.mem.Allocator) !Manifest {
         const instance = value.obj().cast(o.ObjObjectInstance, .ObjectInstance).?;
-        const version = instance.getFieldValue("version").obj().cast(o.ObjObjectInstance, .ObjectInstance).?;
+        const version = instance.getFieldValue("version").obj()
+            .cast(o.ObjObjectInstance, .ObjectInstance).?;
+        const buzz_version = instance.getFieldValue("buzzVersion").obj()
+            .cast(o.ObjObjectInstance, .ObjectInstance).?;
 
         const dependencies = instance.getFieldValue("dependencies").obj().cast(o.ObjMap, .Map).?;
         var dep_list = std.StringHashMapUnmanaged(Source).empty;
@@ -640,9 +655,14 @@ pub const Manifest = struct {
             .authors = try author_list.toOwnedSlice(allocator),
             .tags = try tag_list.toOwnedSlice(allocator),
             .version = .{
-                .major = @intCast(version.get(v.Integer, comptime "0")),
-                .minor = @intCast(version.get(v.Integer, comptime "1")),
-                .patch = @intCast(version.get(v.Integer, comptime "2")),
+                .major = @intCast(version.get(v.UnsignedInteger, comptime "0")),
+                .minor = @intCast(version.get(v.UnsignedInteger, comptime "1")),
+                .patch = @intCast(version.get(v.UnsignedInteger, comptime "2")),
+            },
+            .buzz_version = .{
+                .major = @intCast(buzz_version.get(v.UnsignedInteger, comptime "0")),
+                .minor = @intCast(buzz_version.get(v.UnsignedInteger, comptime "1")),
+                .patch = @intCast(buzz_version.get(v.UnsignedInteger, comptime "2")),
             },
             .root_dir = instance.get([]const u8, "rootDir"),
             .source = .fromValue(instance.getFieldValue("source")),
@@ -1216,12 +1236,12 @@ pub const Manifest = struct {
                 .url = instance.get([]const u8, "url"),
                 .ref = instance.get(?[]const u8, "ref"),
                 .version = if (version) |version_instance| .{
-                    .major = @intCast(version_instance.get(v.Integer, comptime "1")),
-                    .minor = @intCast(version_instance.get(v.Integer, comptime "2")),
-                    .patch = @intCast(version_instance.get(v.Integer, comptime "3")),
+                    .major = @intCast(version_instance.get(v.UnsignedInteger, comptime "1")),
+                    .minor = @intCast(version_instance.get(v.UnsignedInteger, comptime "2")),
+                    .patch = @intCast(version_instance.get(v.UnsignedInteger, comptime "3")),
                 } else null,
                 .constraint = if (version) |version_instance|
-                    @fromBackingInt(@intCast(@as(u8, @intCast(version_instance.get(v.Integer, "0")))))
+                    @fromBackingInt(@intCast(@as(u8, @intCast(version_instance.get(v.UnsignedInteger, "0")))))
                 else
                     .equalTo,
             };
@@ -1939,6 +1959,7 @@ pub fn init(process: std.process.Init) !void {
     const manifest: Manifest = .{
         .name = package_name,
         .version = version_value,
+        .buzz_version = BuildOptions.version,
         .source = .{
             .url = git_repo,
             .ref = null,

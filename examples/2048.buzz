@@ -27,36 +27,36 @@
 // - Lose condition.
 import "buzz:std";
 import "buzz:io";
-import "buzz:errors";
 import "buzz:os";
 
 object Pair {
-    srcX: int,
-    srcY: int,
-    srcValue: int,
+    srcX: uint,
+    srcY: uint,
+    srcValue: uint,
 
-    destX: int,
-    destY: int,
-    destValue: int,
+    destX: uint,
+    destY: uint,
+    destValue: uint,
 }
 
 object Game {
-    board: mut [mut [int]] = mut [],
-    size: int = 4,
-    goal: int = 2048,
-    score: int = 0,
+    board: mut [mut [uint]],
+    size: uint = 4,
+    goal: uint = 2048,
+    score: uint = 0,
     invalidMove: bool = false,
 
-    static fun init(size: int = 4, goal: int = 2048) > mut Game {
+    static fun init(size: uint = 4, goal: uint = 2048) > mut Game {
         final game = mut Game{
             size,
-            goal
+            goal,
+            board = mut [],
         };
 
-        foreach (x in 0..game.size) {
-            game.board.append([]);
+        for (x: uint = 0; x < game.size; x = x + 1) {
+            game.board.append(mut []);
 
-            foreach (_ in 0..game.size) {
+            for (y: uint = 0; y < game.size; y = y + 1) {
                 game.board[x].append(0);
             }
         }
@@ -67,14 +67,16 @@ object Game {
     mut fun reset() > void {
         this.score = 0;
 
-        foreach (x in 0..this.size) {
-            foreach (y in 0..this.size) {
+        for (x: uint = 0; x < this.size; x = x + 1) {
+            for (y: uint = 0; y < this.size; y = y + 1) {
                 this.board[x][y] = 0;
             }
         }
     }
 
     // Add new tile at a random free sp
+
+
     fun addNewTile() > void {
         final free = this.freeSpots();
 
@@ -82,16 +84,28 @@ object Game {
             return;
         }
 
-        final spot = free[std\random(min: 0, max: free.len() - 1)];
-        this.board[spot.x][spot.y] = if (std\random(min: 0, max: 9) == 0)
-            4
-        else
-            2;
+        var freeCount: int = 0;
+        foreach (_ in free) {
+            freeCount = freeCount + 1;
+        }
+
+        final chosenIndex = std\random(min: 0, max: freeCount - 1);
+        var index: uint = 0;
+        foreach (spot in free) {
+            if (index == chosenIndex) {
+                this.board[spot.x][spot.y] =
+                    if (std\random(min: 0, max: 9) == 0) 4 else 2;
+            }
+
+            index = index + 1;
+        }
     }
 
     // Return list of free spots
-    fun freeSpots() > [obj{ x: int, y: int }] {
-        final spots: mut [obj{ x: int, y: int }] = mut [];
+
+
+    fun freeSpots() > [obj{ x: uint, y: uint }] {
+        final spots: mut [obj{ x: uint, y: uint }] = mut [];
 
         foreach (x, row in this.board) {
             foreach (y, value in row) {
@@ -105,13 +119,17 @@ object Game {
     }
 
     // Render board
+
+
     mut fun render() > void {
         try {
-            io\stdout.write("\27\91H\27\91J╭{"─".repeat(this.size * 7)}╮\n");
+            io\stdout.write(
+                "\027[H\027[J\226\149\173{"\226\148\128".repeat(this.size * 7)}\226\149\174\n"
+            );
 
             foreach (x, row in this.board) {
-                io\stdout.write("│ ");
-                
+                io\stdout.write("\226\148\130 ");
+
                 foreach (y, value in row) {
                     if (value != 0) {
                         // TODO: we need formatting to be available in buzz
@@ -129,19 +147,23 @@ object Game {
                     }
 
                     if (y < this.size - 1) {
-                        io\stdout.write("│");
+                        io\stdout.write("\226\148\130");
                     }
                 }
 
-                io\stdout.write("│\n");
+                io\stdout.write("\226\148\130\n");
 
                 if (x < this.size - 1) {
-                    io\stdout.write("├{"─".repeat(this.size * 7)}┤\n");
+                    io\stdout.write(
+                        "\226\148\156{"\226\148\128".repeat(this.size * 7)}\226\148\164\n"
+                    );
                 }
             }
 
-            io\stdout.write("╰{"─".repeat(this.size * 7)}╯\n");
-            
+            io\stdout.write(
+                "\226\149\176{"\226\148\128".repeat(this.size * 7)}\226\149\175\n"
+            );
+
             io\stdout.write("Score: {this.score} / {this.goal}\n");
 
             if (this.invalidMove) {
@@ -156,19 +178,19 @@ object Game {
     mut fun iterate(axis: bool, direction: int) > [Pair] {
         var result: mut [Pair] = mut [];
 
-        foreach (x in 0..this.size) {
-            foreach (y in 0..this.size) {
+        for (x: uint = 0; x < this.size; x = x + 1) {
+            for (y: uint = 0; y < this.size; y = y + 1) {
                 final pair = mut Pair{
                     srcX = x,
                     srcY = y,
                     srcValue = this.board[x][y],
-
-                    destX = if (!axis) x + direction else x,
-                    destY = if (axis) y + direction else y,
+                    destX =
+                        if (!axis) if (direction < 0) x - 1 else x + 1 else x,
+                    destY = if (axis) if (direction < 0) y - 1 else y + 1 else y,
                     destValue = 0,
                 };
 
-                if (pair.destX >= this.size or pair.destY >= this.size or pair.destX < 0 or pair.destY < 0) {
+                if (pair.destX >= this.size or pair.destY >= this.size) {
                     continue;
                 }
 
@@ -185,11 +207,12 @@ object Game {
         return result;
     }
 
-    mut fun shift(axis: bool, direction: int) > int {
-        var totalDone = 0;
+    mut fun shift(axis: bool, direction: int) > uint {
+        var totalDone: uint = 0;
 
-        foreach (_ in 0..this.size) {
-            var done = 0;
+        for (iteration: uint = 0; iteration < this.size; iteration =
+            iteration + 1) {
+            var done: uint = 0;
 
             foreach (pair in this.iterate(axis, direction)) {
                 if (pair.destValue == 0 and pair.srcValue != 0) {
@@ -209,24 +232,27 @@ object Game {
         return totalDone;
     }
 
-    mut fun merge(axis: bool, direction: int) > int {
-        var done = 0;
+    mut fun merge(axis: bool, direction: int) > uint {
+        var done: uint = 0;
 
         foreach (pair in this.iterate(axis, direction)) {
             if (pair.destValue != 0 and pair.destValue == pair.srcValue) {
-                this.board[pair.srcX][pair.srcY] = this.board[pair.srcX][pair.srcY] + pair.destValue;
+                this.board[pair.srcX][pair.srcY] =
+                    this.board[pair.srcX][pair.srcY] + pair.destValue;
                 this.board[pair.destX][pair.destY] = 0;
 
                 this.score = this.score + this.board[pair.srcX][pair.srcY];
                 done = done + 1;
             }
-        }        
+        }
 
         return done;
     }
 
     mut fun move() > bool {
-        io\stdout.write("(wasd to move, q to quit, r to restart)\n> ") catch void;
+        io\stdout.write(
+            "(wasd to move, q to quit, r to restart)\n> "
+        ) catch void;
         final command = io\stdin.read(1) catch void;
 
         if (command == "q") {
@@ -239,7 +265,7 @@ object Game {
         }
 
         var axis = false;
-        var direction = 1;
+        var direction: int = 1;
         if (command == "w") {
             direction = -1;
             axis = false;
@@ -257,7 +283,7 @@ object Game {
             return false;
         }
 
-        var done = 0;
+        var done: uint = 0;
         // Shift in that direction
         done = done + this.shift(axis, direction);
         // Merge equal numbers in opposite direction
@@ -283,8 +309,8 @@ object Game {
         }
 
         // Did we win?
-        foreach (x in 0..this.size) {
-            foreach (y in 0..this.size) {
+        for (x: uint = 0; x < this.size; x = x + 1) {
+            for (y: uint = 0; y < this.size; y = y + 1) {
                 if (this.board[x][y] == this.goal) {
                     io\stdout.write("YOU WON!\n") catch void;
                 }

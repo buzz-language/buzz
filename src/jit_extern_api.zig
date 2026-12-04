@@ -85,6 +85,7 @@ pub const ExternApi = enum {
     bz_valueDump,
     fmod,
     memcpy,
+    throwDivisionByZero,
     throwUnwrapError,
     throwCastError,
 
@@ -1157,7 +1158,9 @@ pub const ExternApi = enum {
                     },
                 },
             ),
-            .throwUnwrapError => m.MIR_new_proto_arr(
+            .throwDivisionByZero,
+            .throwUnwrapError,
+            => m.MIR_new_proto_arr(
                 ctx,
                 self.pname(),
                 0,
@@ -1272,6 +1275,7 @@ pub const ExternApi = enum {
             .bz_valueDump => @as(*anyopaque, @ptrFromInt(@intFromPtr(&api.Value.bz_valueDump))),
             .fmod => @as(*anyopaque, @ptrFromInt(@intFromPtr(&JIT.fmod))),
             .memcpy => @as(*anyopaque, @ptrFromInt(@intFromPtr(&api.bz_memcpy))),
+            .throwDivisionByZero => @as(*anyopaque, @ptrFromInt(@intFromPtr(&JIT.throwDivisionByZero))),
             .throwUnwrapError => @as(*anyopaque, @ptrFromInt(@intFromPtr(&JIT.throwUnwrapError))),
             .throwCastError => @as(*anyopaque, @ptrFromInt(@intFromPtr(&JIT.throwCastError))),
             else => unreachable,

@@ -8,16 +8,16 @@ enum State {
 
 object Task {
     title: str,
-    points: int?,
+    points: uint?,
     state: State = .todo,
 
-    fun score() => match (this.state) {
+    fun score() > uint => match (this.state) {
         .done -> this.points ?? 0,
         .doing, .todo -> 0
     };
 }
 
-fun scores(tasks: [Task]) > str *> int {
+fun scores(tasks: [Task]) > str *> uint {
     foreach (task in tasks) {
         _ = yield task.score();
     }
@@ -31,7 +31,7 @@ fun main() > void {
         .{ title = "docs", points = 3 },
     ];
 
-    var total = 0;
+    var total: uint = 0;
     foreach (score in &scores(tasks)) {
         total += score;
     }

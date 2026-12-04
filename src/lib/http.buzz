@@ -263,5 +263,5 @@ export object Response {
     /// Response headers.
     headers: {str: str} = {},
     /// HTTP status code.
-    status: int = 200,
+    status: uint = 200,
 }

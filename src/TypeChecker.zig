@@ -15,84 +15,92 @@ const NodeCheck = *const fn (
     node: Ast.Node.Index,
 ) error{OutOfMemory}!bool;
 
-const checkers = [@typeInfo(Ast.Node.Tag).@"enum".field_names.len]?NodeCheck{
-    null, // AnonymousObjectType
-    null, // AnonymousEnumCase
-    null, // As
-    checkAsyncCall,
-    checkBinary,
-    null, // Block
-    null, // BlockExpression
-    null, // Boolean
-    null, // Break
-    checkCall,
-    null, // Continue
-    checkDot,
-    checkDoUntil,
-    checkEnum,
-    null, // Export
-    null, // Expression
-    null, // FiberType
-    null, // Double
-    checkFor,
-    checkForceUnwrap,
-    checkForEach,
-    checkFunction,
-    null, // FunctionType
-    null, // FunDeclaration
-    checkGenericResolve,
-    null, // GenericResolveType
-    null, // GenericType
-    null, // Grouping
-    checkIf,
-    null, // Import
-    null, // Integer
-    null, // Is
-    checkList,
-    null, // ListType
-    checkMap,
-    null, // MapType
-    checkMatch,
-    null, // Namespace
-    checkNamedVariable,
-    null, // Null
-    checkObjectDeclaration,
-    checkObjectInit,
-    null, // Out
-    null, // Pattern
-    null, // ProtocolDeclaration
-    checkRange,
-    checkResolve,
-    checkResume,
-    checkReturn,
-    null, // SimpleType
-    null, // String
-    null, // StringLiteral
-    checkSubscript,
-    null, // Throw
-    null, // Try
-    null, // TypeExpression
-    null, // TypeOfExpression
-    checkUnary,
-    checkUnwrap,
-    null, // UserType
-    checkVarDeclaration,
-    null, // Void
-    checkWhile,
-    checkYield,
-    null, // Zdef
+const checkers = std.EnumMap(Ast.Node.Tag, NodeCheck).init(
+    .{
+        .AsyncCall = checkAsyncCall,
+        .Binary = checkBinary,
+        .Call = checkCall,
+        .Dot = checkDot,
+        .DoUntil = checkDoUntil,
+        .Enum = checkEnum,
+        .For = checkFor,
+        .ForceUnwrap = checkForceUnwrap,
+        .ForEach = checkForEach,
+        .Function = checkFunction,
+        .GenericResolve = checkGenericResolve,
+        .If = checkIf,
+        .List = checkList,
+        .Map = checkMap,
+        .Match = checkMatch,
+        .NamedVariable = checkNamedVariable,
+        .ObjectDeclaration = checkObjectDeclaration,
+        .ObjectInit = checkObjectInit,
+        .Range = checkRange,
+        .Resolve = checkResolve,
+        .Resume = checkResume,
+        .Return = checkReturn,
+        .Subscript = checkSubscript,
+        .Unary = checkUnary,
+        .Unwrap = checkUnwrap,
+        .VarDeclaration = checkVarDeclaration,
+        .While = checkWhile,
+        .Yield = checkYield,
+    },
+);
+
+/// Tracks inferred output types while applying a contextual block-expression type.
+const BlockExpressionInferenceContext = struct {
+    reporter: *Reporter,
+    gc: *GC,
+    target_type: *o.ObjTypeDef,
+    has_out: bool = false,
+    all_outs_match: bool = true,
+
+    /// Finds `out` values nested in block control flow and applies the enclosing target type.
+    pub fn processNode(
+        self: *@This(),
+        _: std.mem.Allocator,
+        ast_slice: Ast.Slice,
+        node: Ast.Node.Index,
+    ) error{OutOfMemory}!bool {
+        const tag = ast_slice.nodes.items(.tag)[node];
+        // A nested function has its own return context, so its body is outside this inference.
+        if (tag == .Function or tag == .FunDeclaration) return true;
+        if (tag != .Out) return false;
+
+        self.has_out = true;
+        const value = ast_slice.nodes.items(.components)[node].Out;
+        _ = try inferType(ast_slice, self.reporter, self.gc, value, self.target_type);
+        const value_type = ast_slice.nodes.items(.type_def)[value];
+        ast_slice.nodes.items(.type_def)[node] = value_type;
+        self.all_outs_match = self.all_outs_match and value_type != null and
+            value_type.?.eql(self.target_type);
+        return false;
+    }
 };
 
 /// Typecheck the node (but does not typecheck its leaf)
-pub fn check(ast: Ast.Slice, reporter: *Reporter, gc: *GC, current_function_node: ?Ast.Node.Index, node: Ast.Node.Index) error{OutOfMemory}!bool {
-    return if (checkers[@backingInt(ast.nodes.items(.tag)[node])]) |checker|
+pub fn check(
+    ast: Ast.Slice,
+    reporter: *Reporter,
+    gc: *GC,
+    current_function_node: ?Ast.Node.Index,
+    node: Ast.Node.Index,
+) error{OutOfMemory}!bool {
+    return if (checkers.get(ast.nodes.items(.tag)[node])) |checker|
         try checker(ast, reporter, gc, current_function_node, node)
     else
         false;
 }
 
 /// Applies contextual type information to expressions that need a target type.
-pub fn inferType(ast: Ast.Slice, reporter: *Reporter, gc: *GC, value_node: Ast.Node.Index, target_type: *o.ObjTypeDef) error{OutOfMemory}!bool {
+pub fn inferType(
+    ast: Ast.Slice,
+    reporter: *Reporter,
+    gc: *GC,
+    value_node: Ast.Node.Index,
+    target_type: *o.ObjTypeDef,
+) error{OutOfMemory}!bool {
     const tags = ast.nodes.items(.tag);
     const inferred_target_type = if (target_type.optional)
         target_type.cloneNonOptional(&gc.type_registry) catch return error.OutOfMemory
@@ -100,7 +108,43 @@ pub fn inferType(ast: Ast.Slice, reporter: *Reporter, gc: *GC, value_node: Ast.N
         target_type;
 
     return switch (tags[value_node]) {
+        .UnsignedInteger => {
+            if (inferred_target_type.def_type != .Integer) {
+                return false;
+            }
+
+            const value = ast.nodes.items(.components)[value_node].UnsignedInteger;
+            if (value > @as(u48, @intCast(std.math.maxInt(i48)))) {
+                // Leave an out-of-range literal unsigned so the contextual type check rejects it.
+                return false;
+            }
+
+            tags[value_node] = .Integer;
+            ast.nodes.items(.components)[value_node] = .{ .Integer = @intCast(value) };
+            ast.nodes.items(.type_def)[value_node] = inferred_target_type;
+            ast.nodes.items(.value)[value_node] = null;
+
+            return true;
+        },
         .AnonymousEnumCase => populateAnonymousEnumCase(ast, reporter, value_node, inferred_target_type),
+        .BlockExpression => block: {
+            // The block's type comes from its `out` values, which may be nested under if/match nodes.
+            // Apply the enclosing return type to each value before checking the block as a whole.
+            var context = BlockExpressionInferenceContext{
+                .reporter = reporter,
+                .gc = gc,
+                .target_type = inferred_target_type,
+            };
+            try ast.walk(gc.allocator, &context, value_node, .breadthFirst);
+
+            // Leave mismatched blocks untouched so the normal return-type check reports the error.
+            if (context.has_out and context.all_outs_match) {
+                ast.nodes.items(.type_def)[value_node] = inferred_target_type;
+                break :block true;
+            }
+
+            break :block false;
+        },
         .ObjectInit => populateAnonymousObject(ast, reporter, gc, value_node, inferred_target_type),
         .List => try inferListType(ast, reporter, gc, value_node, inferred_target_type),
         .Map => try inferMapType(ast, reporter, gc, value_node, inferred_target_type),
@@ -123,7 +167,8 @@ fn inferListType(ast: Ast.Slice, reporter: *Reporter, gc: *GC, value: Ast.Node.I
 
     for (list.items) |item| {
         // A contextual list type propagates to nested inferred item expressions.
-        inferred_item = (try inferType(ast, reporter, gc, item, item_type)) or inferred_item;
+        inferred_item = (try inferType(ast, reporter, gc, item, item_type)) or
+            inferred_item;
     }
 
     // variable: [T] = [<any>] -> variable: [T] = [<T>].
@@ -141,7 +186,13 @@ fn inferListType(ast: Ast.Slice, reporter: *Reporter, gc: *GC, value: Ast.Node.I
     return false;
 }
 
-fn inferMapType(ast: Ast.Slice, reporter: *Reporter, gc: *GC, value: Ast.Node.Index, target_type: *o.ObjTypeDef) error{OutOfMemory}!bool {
+fn inferMapType(
+    ast: Ast.Slice,
+    reporter: *Reporter,
+    gc: *GC,
+    value: Ast.Node.Index,
+    target_type: *o.ObjTypeDef,
+) error{OutOfMemory}!bool {
     const components = ast.nodes.items(.components);
     const type_defs = ast.nodes.items(.type_def);
 
@@ -462,11 +513,11 @@ fn checkBinary(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Index,
         .BangEqual,
         .EqualEqual,
         => {
-            // We allow comparison between double and int so raise error if type != and one operand is not a number
+            // We allow comparison between double, int an duint so raise error if type != and one operand is not a number
             if (!left_type.eql(right_type) and
                 !right_type.eql(left_type) and
-                ((left_type.def_type != .Integer and left_type.def_type != .Double) or
-                    (right_type.def_type != .Integer and right_type.def_type != .Double)))
+                ((left_type.def_type != .Integer and left_type.def_type != .Double and left_type.def_type != .UnsignedInteger) or
+                    (right_type.def_type != .Integer and right_type.def_type != .Double and right_type.def_type != .UnsignedInteger)))
             {
                 reporter.reportTypeCheck(
                     .comparison_operand_type,
@@ -539,12 +590,12 @@ fn checkBinary(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Index,
         .ShiftLeft,
         .ShiftRight,
         => {
-            if (left_type.def_type != .Integer) {
+            if (left_type.def_type != .Integer and left_type.def_type != .UnsignedInteger) {
                 reporter.reportErrorAt(
                     .bitwise_operand_type,
                     ast.tokens.get(locations[node_components.Binary.left]),
                     ast.tokens.get(end_locations[node_components.Binary.left]),
-                    "Expected `int`.",
+                    "Expected `int` or `uint`.",
                 );
                 had_error = true;
             }
@@ -558,7 +609,7 @@ fn checkBinary(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Index,
         .Slash,
         .Percent,
         => {
-            if (left_type.def_type != .Integer and left_type.def_type != .Double) {
+            if (left_type.def_type != .Integer and left_type.def_type != .Double and left_type.def_type != .UnsignedInteger) {
                 reporter.reportErrorAt(
                     .comparison_operand_type,
                     ast.tokens.get(locations[node_components.Binary.left]),
@@ -570,6 +621,7 @@ fn checkBinary(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Index,
         },
         .Plus => {
             if (left_type.def_type != .Integer and
+                left_type.def_type != .UnsignedInteger and
                 left_type.def_type != .Double and
                 left_type.def_type != .String and
                 left_type.def_type != .List and
@@ -579,7 +631,7 @@ fn checkBinary(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Index,
                     .arithmetic_operand_type,
                     ast.tokens.get(locations[node_components.Binary.left]),
                     ast.tokens.get(end_locations[node_components.Binary.left]),
-                    "Expected a `int`, `double`, `str`, list or map.",
+                    "Expected a `int`, `uint`, `double`, `str`, list or map.",
                 );
                 had_error = true;
             }
@@ -920,7 +972,7 @@ fn checkDot(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Index, no
         had_error = true;
     }
 
-    if (tags[components.identifier] == .IntegerValue and
+    if ((tags[components.identifier] == .IntegerValue or tags[components.identifier] == .UnsignedIntegerValue) and
         (callee_type.def_type != .ObjectInstance or
             !callee_type.resolved_type.?.ObjectInstance.of
                 .resolved_type.?.Object
@@ -1079,6 +1131,7 @@ fn checkDot(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Index, no
                     switch (tags[assign_token]) {
                         .PlusEqual => switch (type_defs[value].?.def_type) {
                             .Integer,
+                            .UnsignedInteger,
                             .Double,
                             .List,
                             .Map,
@@ -1089,7 +1142,7 @@ fn checkDot(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Index, no
                                     .arithmetic_operand_type,
                                     ast.tokens.get(assign_token),
                                     ast.tokens.get(assign_token),
-                                    "Addition is only allowed for types `int`, `double`, list, map and `str`",
+                                    "Addition is only allowed for types `int`, `uint`, `double`, list, map and `str`",
                                 );
                                 had_error = true;
                             },
@@ -1099,13 +1152,13 @@ fn checkDot(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Index, no
                         .SlashEqual,
                         .PercentEqual,
                         => switch (type_defs[value].?.def_type) {
-                            .Integer, .Double => {},
+                            .Integer, .UnsignedInteger, .Double => {},
                             else => {
                                 reporter.report(
                                     .arithmetic_operand_type,
                                     ast.tokens.get(assign_token),
                                     ast.tokens.get(assign_token),
-                                    "Operator is only allowed for types `int`, `double`",
+                                    "Operator is only allowed for types `int`, `uint`, `double`",
                                 );
                                 had_error = true;
                             },
@@ -1116,12 +1169,12 @@ fn checkDot(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Index, no
                         .BorEqual,
                         .BnotEqual,
                         .AmpersandEqual,
-                        => if (type_defs[value].?.def_type != .Integer) {
+                        => if (type_defs[value].?.def_type != .Integer and type_defs[value].?.def_type != .UnsignedInteger) {
                             reporter.report(
                                 .arithmetic_operand_type,
                                 ast.tokens.get(assign_token),
                                 ast.tokens.get(assign_token),
-                                "Operator is only allowed for `int`",
+                                "Operator is only allowed for `int` and `uint`",
                             );
                             had_error = true;
                         },
@@ -1294,6 +1347,7 @@ fn checkEnum(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Index, n
     switch (enum_type.def_type) {
         .String,
         .Integer,
+        .UnsignedInteger,
         .Double,
         .Pattern,
         .UserData,
@@ -1312,6 +1366,12 @@ fn checkEnum(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Index, n
     }
 
     for (components.cases) |case| {
+        if (case.value) |value| {
+            if (enum_type.def_type == .Integer) {
+                _ = try inferType(ast, reporter, gc, value, enum_type);
+            }
+        }
+
         const case_type_def = if (case.value) |value|
             type_defs[value].?
         else
@@ -1398,12 +1458,12 @@ fn checkForEach(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Index
     if (!components.key_omitted) {
         switch (iterable_type_def.def_type) {
             .String, .List => {
-                if (key_type_def.def_type != .Integer) {
+                if (key_type_def.def_type != .UnsignedInteger) {
                     reporter.reportErrorAt(
                         .foreach_key_type,
                         ast.tokens.get(locations[components.key]),
                         ast.tokens.get(end_locations[components.key]),
-                        "Expected `int`.",
+                        "Expected `uint`.",
                     );
                     had_error = true;
                 }
@@ -1455,7 +1515,7 @@ fn checkForEach(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Index
         // Key was omitted, put the correct type in the key var declation to avoid raising errors
         switch (iterable_type_def.def_type) {
             .Map => key_type_def = iterable_type_def.resolved_type.?.Map.key_type,
-            .String, .List => key_type_def = gc.type_registry.int_type,
+            .String, .List => key_type_def = gc.type_registry.uint_type,
             else => {},
         }
     }
@@ -1925,12 +1985,13 @@ fn checkMatch(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Index, 
                     }
                 }
             },
-            // match on number accepts int, double, rg or type
-            .Integer, .Double => for (node_components.branches) |branch| {
+            // match on number accepts int, uint, double, rg or type
+            .Integer, .UnsignedInteger, .Double => for (node_components.branches) |branch| {
                 for (branch.conditions) |condition| {
                     const condition_type_def = type_defs[condition];
                     if (condition_type_def == null or condition_type_def.?.optional or
                         (condition_type_def.?.def_type != .Integer and
+                            condition_type_def.?.def_type != .UnsignedInteger and
                             condition_type_def.?.def_type != .Range and
                             condition_type_def.?.def_type != .Double and
                             condition_type_def.?.def_type != .Type))
@@ -1939,7 +2000,7 @@ fn checkMatch(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Index, 
                             .match_condition_type,
                             ast.tokens.get(locations[condition]),
                             ast.tokens.get(end_locations[condition]),
-                            "`match` condition must be of type `int`, `double`, `rg` or `type`",
+                            "`match` condition must be of type `int`, `uint`, `double`, `rg` or `type`",
                         );
                         had_error = true;
                     }
@@ -1972,7 +2033,7 @@ fn checkMatch(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Index, 
 
     if (!had_error) {
         const numeric_match_value = !value_type_def.optional and
-            (value_type_def.def_type == .Integer or value_type_def.def_type == .Double);
+            (value_type_def.def_type == .Integer or value_type_def.def_type == .Double or value_type_def.def_type == .UnsignedInteger);
         var seen_values = std.ArrayList(Value).empty;
         defer seen_values.deinit(gc.allocator);
         var seen_conditions = std.ArrayList(Ast.Node.Index).empty;
@@ -2021,11 +2082,14 @@ fn checkMatch(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Index, 
                             const condition_high: f64 = @floatFromInt(@max(condition_range.low, condition_range.high));
                             const seen_number = if (seen_value.isInteger())
                                 @as(f64, @floatFromInt(seen_value.integer()))
+                            else if (seen_value.isUnsignedInteger())
+                                @as(f64, @floatFromInt(seen_value.unsignedInteger()))
                             else
                                 seen_value.double();
 
                             overlapping_condition = (value_type_def.def_type == .Double or
                                 seen_value.isInteger() or
+                                seen_value.isUnsignedInteger() or
                                 (std.math.isFinite(seen_number) and seen_number == @trunc(seen_number))) and
                                 seen_number >= condition_low and seen_number < condition_high;
                         } else if (seen_condition_is_range and condition_value.isNumber()) {
@@ -2034,11 +2098,14 @@ fn checkMatch(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Index, 
                             const seen_high: f64 = @floatFromInt(@max(seen_range.low, seen_range.high));
                             const condition_number = if (condition_value.isInteger())
                                 @as(f64, @floatFromInt(condition_value.integer()))
+                            else if (condition_value.isUnsignedInteger())
+                                @as(f64, @floatFromInt(condition_value.unsignedInteger()))
                             else
                                 condition_value.double();
 
                             overlapping_condition = (value_type_def.def_type == .Double or
                                 condition_value.isInteger() or
+                                condition_value.isUnsignedInteger() or
                                 (std.math.isFinite(condition_number) and condition_number == @trunc(condition_number))) and
                                 condition_number >= seen_low and condition_number < seen_high;
                         }
@@ -2212,6 +2279,7 @@ fn checkNamedVariable(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node
         switch (tags[components.assign_token.?]) {
             .PlusEqual => switch (type_defs[node].?.def_type) {
                 .Integer,
+                .UnsignedInteger,
                 .Double,
                 .List,
                 .Map,
@@ -2222,7 +2290,7 @@ fn checkNamedVariable(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node
                         .arithmetic_operand_type,
                         ast.tokens.get(components.assign_token.?),
                         ast.tokens.get(components.assign_token.?),
-                        "Addition is only allowed for types `int`, `double`, list, map and `str`",
+                        "Addition is only allowed for types `int`, `uint`, `double`, list, map and `str`",
                     );
                     had_error = true;
                 },
@@ -2232,13 +2300,13 @@ fn checkNamedVariable(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node
             .SlashEqual,
             .PercentEqual,
             => switch (type_defs[node].?.def_type) {
-                .Integer, .Double => {},
+                .Integer, .UnsignedInteger, .Double => {},
                 else => {
                     reporter.report(
                         .arithmetic_operand_type,
                         ast.tokens.get(components.assign_token.?),
                         ast.tokens.get(components.assign_token.?),
-                        "Operator is only allowed for types `int`, `double`",
+                        "Operator is only allowed for types `int`, `uint`, `double`",
                     );
                     had_error = true;
                 },
@@ -2249,12 +2317,12 @@ fn checkNamedVariable(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node
             .BorEqual,
             .BnotEqual,
             .AmpersandEqual,
-            => if (type_defs[node].?.def_type != .Integer) {
+            => if (type_defs[node].?.def_type != .Integer and type_defs[node].?.def_type != .UnsignedInteger) {
                 reporter.report(
                     .arithmetic_operand_type,
                     ast.tokens.get(components.assign_token.?),
                     ast.tokens.get(components.assign_token.?),
-                    "Operator is only allowed for `int`",
+                    "Operator is only allowed for `int` and `uint`",
                 );
                 had_error = true;
             },
@@ -2575,7 +2643,7 @@ fn checkRange(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Index, 
 
     var had_error = false;
 
-    if (type_defs[components.low].?.def_type != .Integer) {
+    if (type_defs[components.low].?.def_type != .Integer and type_defs[components.low].?.def_type != .UnsignedInteger) {
         reporter.reportTypeCheck(
             .range_type,
             null,
@@ -2589,7 +2657,7 @@ fn checkRange(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Index, 
         had_error = true;
     }
 
-    if (type_defs[components.high].?.def_type != .Integer) {
+    if (type_defs[components.high].?.def_type != .Integer and type_defs[components.high].?.def_type != .UnsignedInteger) {
         reporter.reportTypeCheck(
             .range_type,
             null,
@@ -2719,22 +2787,22 @@ fn checkSubscript(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Ind
     }
 
     switch (subscripted_type_def.def_type) {
-        .String => if (index_type_def.def_type != .Integer or index_type_def.optional) {
+        .String => if (index_type_def.def_type != .UnsignedInteger or index_type_def.optional) {
             reporter.reportErrorAt(
                 .subscript_key_type,
                 ast.tokens.get(locations[components.index]),
                 ast.tokens.get(end_locations[components.index]),
-                "Expected `int` index.",
+                "Expected `uint` index.",
             );
             had_error = true;
         },
         .List => {
-            if (index_type_def.def_type != .Integer or index_type_def.optional) {
+            if (index_type_def.def_type != .UnsignedInteger or index_type_def.optional) {
                 reporter.reportErrorAt(
                     .subscript_key_type,
                     ast.tokens.get(locations[components.index]),
                     ast.tokens.get(end_locations[components.index]),
-                    "Expected `int` index.",
+                    "Expected `uint` index.",
                 );
                 had_error = true;
             }
@@ -2847,12 +2915,12 @@ fn checkUnary(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Index, 
     var had_error = false;
 
     switch (components.operator) {
-        .Bnot => if (expression_type_def.def_type != .Integer) {
+        .Bnot => if (expression_type_def.def_type != .Integer and expression_type_def.def_type != .UnsignedInteger) {
             reporter.reportErrorFmt(
                 .bitwise_operand_type,
                 ast.tokens.get(expression_location),
                 ast.tokens.get(end_locations[components.expression]),
-                "Expected type `int`, got `{s}`",
+                "Expected type `int` or `uint`, got `{s}`",
                 .{
                     expression_type_def.toStringAlloc(gc.allocator, false) catch return error.OutOfMemory,
                 },
@@ -2871,12 +2939,15 @@ fn checkUnary(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Index, 
             );
             had_error = true;
         },
-        .Minus => if (expression_type_def.def_type != .Integer and expression_type_def.def_type != .Double) {
+        .Minus => if (expression_type_def.def_type != .Integer and
+            expression_type_def.def_type != .Double and
+            expression_type_def.def_type != .UnsignedInteger)
+        {
             reporter.reportErrorFmt(
                 .arithmetic_operand_type,
                 ast.tokens.get(expression_location),
                 ast.tokens.get(end_locations[components.expression]),
-                "Expected type `int` or `double`, got `{s}`",
+                "Expected type `int`, `uint` or `double`, got `{s}`",
                 .{
                     expression_type_def.toStringAlloc(gc.allocator, false) catch return error.OutOfMemory,
                 },

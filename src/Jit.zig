@@ -835,6 +835,7 @@ const generators = std.EnumArray(Ast.Node.Tag, Generator).initDefault(
         .Boolean = generateBoolean,
         .Double = generateDouble,
         .Integer = generateInteger,
+        .UnsignedInteger = generateUnsignedInteger,
         .StringLiteral = generateStringLiteral,
         .Null = generateNull,
         .Void = generateVoid,
@@ -1547,6 +1548,47 @@ fn buildValueFromInteger(self: *Self, value: m.MIR_op_t, dest: m.MIR_op_t) void 
     );
 }
 
+fn buildValueToUnsignedInteger(self: *Self, value: m.MIR_op_t, dest: m.MIR_op_t) !void {
+    const inter = m.MIR_new_reg_op(
+        self.ctx,
+        try self.REG(
+            "inter_unsigned",
+            m.MIR_T_I64,
+        ),
+    );
+
+    // Extract u48
+    self.AND(
+        inter,
+        value,
+        m.MIR_new_uint_op(self.ctx, 0xffffffffffff),
+    );
+
+    self.MOV(dest, inter);
+}
+
+fn buildValueFromUnsignedInteger(self: *Self, value: m.MIR_op_t, dest: m.MIR_op_t) !void {
+    const inter = m.MIR_new_reg_op(
+        self.ctx,
+        try self.REG("inter_unsigned_value", m.MIR_T_I64),
+    );
+
+    // Get rid of upper bits
+    self.AND(
+        inter,
+        value,
+        m.MIR_new_uint_op(self.ctx, 0xffffffffffff),
+    );
+
+    self.OR(
+        inter,
+        m.MIR_new_uint_op(self.ctx, Value.UnsignedIntegerMask),
+        inter,
+    );
+
+    self.MOV(dest, inter);
+}
+
 fn buildValueToObj(self: *Self, value: m.MIR_op_t, dest: m.MIR_op_t) void {
     self.NOT(dest, m.MIR_new_uint_op(self.ctx, Value.PointerMask));
     self.AND(dest, value, dest);
@@ -1995,6 +2037,7 @@ fn unwrap(self: *Self, def_type: o.ObjTypeDef.Type, value: m.MIR_op_t, dest: m.M
     return switch (def_type) {
         .Boolean => self.buildValueToBoolean(value, dest),
         .Integer => self.buildValueToInteger(value, dest),
+        .UnsignedInteger => self.buildValueToUnsignedInteger(value, dest),
         .Double => try self.buildValueToDouble(value, dest),
         .Void => self.MOV(dest, value),
         .String,
@@ -2026,6 +2069,7 @@ fn wrap(self: *Self, def_type: o.ObjTypeDef.Type, value: m.MIR_op_t, dest: m.MIR
     return switch (def_type) {
         .Boolean => self.buildValueFromBoolean(value, dest),
         .Integer => self.buildValueFromInteger(value, dest),
+        .UnsignedInteger => try self.buildValueFromUnsignedInteger(value, dest),
         .Double => try self.buildValueFromDouble(value, dest),
         .Void => self.MOV(dest, m.MIR_new_uint_op(self.ctx, Value.Void.val)),
         .String,
@@ -2101,6 +2145,14 @@ fn generateInteger(self: *Self, node: Ast.Node.Index) Error!?m.MIR_op_t {
     return m.MIR_new_uint_op(
         self.ctx,
         Value.fromInteger(self.state.?.ast.nodes.items(.components)[node].Integer).val,
+    );
+}
+
+/// Generates an unsigned integer literal as a tagged Buzz value.
+fn generateUnsignedInteger(self: *Self, node: Ast.Node.Index) Error!?m.MIR_op_t {
+    return m.MIR_new_uint_op(
+        self.ctx,
+        Value.fromUnsignedInteger(self.state.?.ast.nodes.items(.components)[node].UnsignedInteger).val,
     );
 }
 
@@ -3041,7 +3093,9 @@ fn generateMatchCondition(
     try self.buildPeek(0, match_value);
 
     if (!condition_type_def.optional and condition_type_def.def_type == .Range and
-        (value_type_def.def_type == .Integer or value_type_def.def_type == .Double) and
+        (value_type_def.def_type == .Integer or
+            value_type_def.def_type == .UnsignedInteger or
+            value_type_def.def_type == .Double) and
         !value_type_def.optional)
     {
         try self.buildExternApiCall(
@@ -3236,24 +3290,32 @@ fn buildBinary(
     right_value: m.MIR_op_t,
     dest: m.MIR_op_t,
 ) Error!void {
+    const is_unsigned = def_type == .UnsignedInteger;
+    const value_reg_type: m.MIR_type_t = @intCast(if (def_type == .Double)
+        m.MIR_T_D
+    else
+        m.MIR_T_I64);
     const left = m.MIR_new_reg_op(
         self.ctx,
-        try self.REG(
-            "left",
-            if (def_type == .Double) m.MIR_T_D else m.MIR_T_I64,
-        ),
+        try self.REG("left", value_reg_type),
     );
     const right = m.MIR_new_reg_op(
         self.ctx,
-        try self.REG(
-            "right",
-            if (def_type == .Double) m.MIR_T_D else m.MIR_T_I64,
-        ),
+        try self.REG("right", value_reg_type),
     );
+    const unsigned_result = if (is_unsigned)
+        m.MIR_new_reg_op(self.ctx, try self.REG("uint_result", m.MIR_T_I64))
+    else
+        dest;
 
-    if (def_type == .Integer) {
-        try self.unwrap(.Integer, left_value, left);
-        try self.unwrap(.Integer, right_value, right);
+    if (def_type == .Integer or is_unsigned) {
+        if (is_unsigned) {
+            try self.unwrap(.UnsignedInteger, left_value, left);
+            try self.unwrap(.UnsignedInteger, right_value, right);
+        } else {
+            try self.unwrap(.Integer, left_value, left);
+            try self.unwrap(.Integer, right_value, right);
+        }
     } else if (def_type == .Double) {
         try self.unwrap(.Double, left_value, left);
         try self.unwrap(.Double, right_value, right);
@@ -3263,7 +3325,7 @@ fn buildBinary(
     }
 
     // Avoid collection
-    if (def_type != .Integer and def_type != .Double) {
+    if (def_type != .Integer and !is_unsigned and def_type != .Double) {
         try self.buildPush(left_value);
         try self.buildPush(right_value);
     }
@@ -3274,6 +3336,10 @@ fn buildBinary(
                 .Integer => {
                     self.ADD(dest, left, right);
                     try self.wrap(.Integer, dest, dest);
+                },
+                .UnsignedInteger => {
+                    self.ADD(unsigned_result, left, right);
+                    try self.wrap(.UnsignedInteger, unsigned_result, dest);
                 },
                 .Double => {
                     self.DADD(left, left, right);
@@ -3321,6 +3387,10 @@ fn buildBinary(
                     self.SUB(dest, left, right);
                     try self.wrap(.Integer, dest, dest);
                 },
+                .UnsignedInteger => {
+                    self.SUB(unsigned_result, left, right);
+                    try self.wrap(.UnsignedInteger, unsigned_result, dest);
+                },
                 .Double => {
                     self.DSUB(left, left, right);
                     try self.wrap(.Double, left, dest);
@@ -3333,6 +3403,10 @@ fn buildBinary(
                 .Integer => {
                     self.MUL(dest, left, right);
                     try self.wrap(.Integer, dest, dest);
+                },
+                .UnsignedInteger => {
+                    self.MUL(unsigned_result, left, right);
+                    try self.wrap(.UnsignedInteger, unsigned_result, dest);
                 },
                 .Double => {
                     self.DMUL(left, left, right);
@@ -3352,17 +3426,37 @@ fn buildBinary(
                         m.MIR_new_uint_op(self.ctx, Value.fromInteger(0).val),
                     );
 
-                    // Exit if division by zero
-                    // FIXME: would be great to be able to report cleanly the error but how to have string constant in MIR?
                     try self.buildExternApiCall(
-                        .exit,
+                        .throwDivisionByZero,
                         null,
-                        &.{m.MIR_new_uint_op(self.ctx, 1)},
+                        &.{m.MIR_new_reg_op(self.ctx, self.state.?.vm_reg.?)},
                     );
 
                     self.append(zero_label);
                     self.DIV(dest, left, right);
                     try self.wrap(.Integer, dest, dest);
+                },
+                .UnsignedInteger => {
+                    self.BNE(
+                        zero_label,
+                        right,
+                        m.MIR_new_uint_op(self.ctx, 0),
+                    );
+
+                    try self.buildExternApiCall(
+                        .throwDivisionByZero,
+                        null,
+                        &.{m.MIR_new_reg_op(self.ctx, self.state.?.vm_reg.?)},
+                    );
+
+                    self.append(zero_label);
+                    self.append(m.MIR_new_insn_arr(
+                        self.ctx,
+                        @backingInt(m.MIR_Instruction.UDIV),
+                        3,
+                        &.{ unsigned_result, left, right },
+                    ));
+                    try self.wrap(.UnsignedInteger, unsigned_result, dest);
                 },
                 .Double => {
                     self.BNE(
@@ -3371,12 +3465,10 @@ fn buildBinary(
                         m.MIR_new_uint_op(self.ctx, Value.fromDouble(0).val),
                     );
 
-                    // Exit if division by zero
-                    // FIXME: would be great to be able to report cleanly the error but how to have string constant in MIR?
                     try self.buildExternApiCall(
-                        .exit,
+                        .throwDivisionByZero,
                         null,
-                        &.{m.MIR_new_uint_op(self.ctx, 1)},
+                        &.{m.MIR_new_reg_op(self.ctx, self.state.?.vm_reg.?)},
                     );
 
                     self.append(zero_label);
@@ -3387,6 +3479,25 @@ fn buildBinary(
             }
         },
         .Percent, .PercentEqual => switch (def_type) {
+            .UnsignedInteger => {
+                const nonzero_label = m.MIR_new_label(self.ctx);
+                self.BNE(nonzero_label, right, m.MIR_new_uint_op(self.ctx, 0));
+
+                try self.buildExternApiCall(
+                    .throwDivisionByZero,
+                    null,
+                    &.{m.MIR_new_reg_op(self.ctx, self.state.?.vm_reg.?)},
+                );
+
+                self.append(nonzero_label);
+                self.append(m.MIR_new_insn_arr(
+                    self.ctx,
+                    @backingInt(m.MIR_Instruction.UMOD),
+                    3,
+                    &.{ unsigned_result, left, right },
+                ));
+                try self.wrap(.UnsignedInteger, unsigned_result, dest);
+            },
             .Integer => {
                 const zero_check_label = m.MIR_new_label(self.ctx);
                 const done_label = m.MIR_new_label(self.ctx);
@@ -3396,9 +3507,9 @@ fn buildBinary(
                 self.BNE(zero_check_label, right, m.MIR_new_int_op(self.ctx, 0));
 
                 try self.buildExternApiCall(
-                    .exit,
+                    .throwDivisionByZero,
                     null,
-                    &.{m.MIR_new_uint_op(self.ctx, 1)},
+                    &.{m.MIR_new_reg_op(self.ctx, self.state.?.vm_reg.?)},
                 );
 
                 self.append(zero_check_label);
@@ -3468,29 +3579,38 @@ fn buildBinary(
             else => unreachable,
         },
         .Ampersand, .AmpersandEqual => {
-            self.AND(dest, left, right);
-            try self.wrap(.Integer, dest, dest);
+            self.AND(unsigned_result, left, right);
+            try self.wrap(if (is_unsigned) .UnsignedInteger else .Integer, unsigned_result, dest);
         },
         .Bor, .BorEqual => {
-            self.OR(dest, left, right);
-            try self.wrap(.Integer, dest, dest);
+            self.OR(unsigned_result, left, right);
+            try self.wrap(if (is_unsigned) .UnsignedInteger else .Integer, unsigned_result, dest);
         },
         .Xor, .XorEqual => {
-            self.XOR(dest, left, right);
-            try self.wrap(.Integer, dest, dest);
+            self.XOR(unsigned_result, left, right);
+            try self.wrap(if (is_unsigned) .UnsignedInteger else .Integer, unsigned_result, dest);
         },
         .ShiftLeft, .ShiftLeftEqual => {
-            self.SHL(dest, left, right);
-            try self.wrap(.Integer, dest, dest);
+            self.SHL(unsigned_result, left, right);
+            try self.wrap(if (is_unsigned) .UnsignedInteger else .Integer, unsigned_result, dest);
         },
         .ShiftRight, .ShiftRightEqual => {
-            self.SHR(dest, left, right);
-            try self.wrap(.Integer, dest, dest);
+            if (is_unsigned) {
+                self.append(m.MIR_new_insn_arr(
+                    self.ctx,
+                    @backingInt(m.MIR_Instruction.URSH),
+                    3,
+                    &.{ unsigned_result, left, right },
+                ));
+            } else {
+                self.SHR(unsigned_result, left, right);
+            }
+            try self.wrap(if (is_unsigned) .UnsignedInteger else .Integer, unsigned_result, dest);
         },
         else => unreachable,
     }
 
-    if (def_type != .Integer and def_type != .Double) {
+    if (def_type != .Integer and !is_unsigned and def_type != .Double) {
         try self.buildPop(null);
         try self.buildPop(null);
     }
@@ -3553,15 +3673,29 @@ fn generateComparison(self: *Self, components: Ast.Binary) Error!?m.MIR_op_t {
 
     var left = m.MIR_new_reg_op(
         self.ctx,
-        try self.REG("left", if (left_type_def == .Double) m.MIR_T_D else m.MIR_T_I64),
+        try self.REG(
+            "left",
+            if (left_type_def == .Double)
+                m.MIR_T_D
+            else
+                m.MIR_T_I64,
+        ),
     );
     var right = m.MIR_new_reg_op(
         self.ctx,
-        try self.REG("right", if (right_type_def == .Double) m.MIR_T_D else m.MIR_T_I64),
+        try self.REG(
+            "right",
+            if (right_type_def == .Double)
+                m.MIR_T_D
+            else
+                m.MIR_T_I64,
+        ),
     );
 
     if (left_type_def == .Integer) {
         try self.unwrap(.Integer, left_value, left);
+    } else if (left_type_def == .UnsignedInteger) {
+        try self.buildValueToUnsignedInteger(left_value, left);
     } else if (left_type_def == .Double) {
         try self.unwrap(.Double, left_value, left);
     } else {
@@ -3570,6 +3704,8 @@ fn generateComparison(self: *Self, components: Ast.Binary) Error!?m.MIR_op_t {
 
     if (right_type_def == .Integer) {
         try self.unwrap(.Integer, right_value, right);
+    } else if (right_type_def == .UnsignedInteger) {
+        try self.buildValueToUnsignedInteger(right_value, right);
     } else if (right_type_def == .Double) {
         try self.unwrap(.Double, right_value, right);
     } else {
@@ -3577,11 +3713,17 @@ fn generateComparison(self: *Self, components: Ast.Binary) Error!?m.MIR_op_t {
     }
 
     // Avoid collection
-    if (left_type_def != .Integer and left_type_def != .Double) {
+    if (left_type_def != .Integer and
+        left_type_def != .UnsignedInteger and
+        left_type_def != .Double)
+    {
         try self.buildPush(left_value);
     }
 
-    if (right_type_def != .Integer and right_type_def != .Double) {
+    if (right_type_def != .Integer and
+        right_type_def != .UnsignedInteger and
+        right_type_def != .Double)
+    {
         try self.buildPush(right_value);
     }
 
@@ -3640,6 +3782,13 @@ fn generateComparison(self: *Self, components: Ast.Binary) Error!?m.MIR_op_t {
                     );
                     self.I2D(left_f, left);
                     left = left_f;
+                } else if (left_type_def == .UnsignedInteger) {
+                    const left_f = m.MIR_new_reg_op(
+                        self.ctx,
+                        try self.REG("left_float", m.MIR_T_D),
+                    );
+                    self.UI2D(left_f, left);
+                    left = left_f;
                 }
 
                 if (right_type_def == .Integer) {
@@ -3648,6 +3797,13 @@ fn generateComparison(self: *Self, components: Ast.Binary) Error!?m.MIR_op_t {
                         try self.REG("right_float", m.MIR_T_D),
                     );
                     self.I2D(right_f, right);
+                    right = right_f;
+                } else if (right_type_def == .UnsignedInteger) {
+                    const right_f = m.MIR_new_reg_op(
+                        self.ctx,
+                        try self.REG("right_float", m.MIR_T_D),
+                    );
+                    self.UI2D(right_f, right);
                     right = right_f;
                 }
 
@@ -3658,6 +3814,69 @@ fn generateComparison(self: *Self, components: Ast.Binary) Error!?m.MIR_op_t {
                     .LessEqual => self.DLE(res, left, right),
                     else => unreachable,
                 }
+
+                try self.wrap(.Boolean, res, res);
+            } else if (left_type_def == .UnsignedInteger and right_type_def == .UnsignedInteger) {
+                switch (components.operator) {
+                    .Greater => self.UGT(res, left, right),
+                    .Less => self.ULT(res, left, right),
+                    .GreaterEqual => self.UGE(res, left, right),
+                    .LessEqual => self.ULE(res, left, right),
+                    else => unreachable,
+                }
+
+                try self.wrap(.Boolean, res, res);
+            } else if ((left_type_def == .Integer and right_type_def == .UnsignedInteger) or
+                (left_type_def == .UnsignedInteger and right_type_def == .Integer))
+            {
+                const signed_is_left = left_type_def == .Integer;
+                const signed = if (signed_is_left) left else right;
+                const signed_negative_label = m.MIR_new_label(self.ctx);
+                const out_label = m.MIR_new_label(self.ctx);
+
+                // A negative signed operand is ordered before every uint; compare the rest unsigned.
+                self.BLT(
+                    m.MIR_new_label_op(self.ctx, signed_negative_label),
+                    signed,
+                    m.MIR_new_uint_op(self.ctx, 0),
+                );
+
+                const signed_unsigned = m.MIR_new_reg_op(
+                    self.ctx,
+                    try self.REG(
+                        if (signed_is_left) "left_unsigned" else "right_unsigned",
+                        m.MIR_T_I64,
+                    ),
+                );
+                self.MOV(signed_unsigned, signed);
+
+                if (signed_is_left) {
+                    switch (components.operator) {
+                        .Greater => self.UGT(res, signed_unsigned, right),
+                        .Less => self.ULT(res, signed_unsigned, right),
+                        .GreaterEqual => self.UGE(res, signed_unsigned, right),
+                        .LessEqual => self.ULE(res, signed_unsigned, right),
+                        else => unreachable,
+                    }
+                } else {
+                    switch (components.operator) {
+                        .Greater => self.UGT(res, left, signed_unsigned),
+                        .Less => self.ULT(res, left, signed_unsigned),
+                        .GreaterEqual => self.UGE(res, left, signed_unsigned),
+                        .LessEqual => self.ULE(res, left, signed_unsigned),
+                        else => unreachable,
+                    }
+                }
+
+                self.JMP(out_label);
+                self.append(signed_negative_label);
+                const negative_result = switch (components.operator) {
+                    .Greater, .GreaterEqual => !signed_is_left,
+                    .Less, .LessEqual => signed_is_left,
+                    else => unreachable,
+                };
+                self.MOV(res, m.MIR_new_uint_op(self.ctx, @intFromBool(negative_result)));
+                self.append(out_label);
 
                 try self.wrap(.Boolean, res, res);
             } else {
@@ -3675,11 +3894,17 @@ fn generateComparison(self: *Self, components: Ast.Binary) Error!?m.MIR_op_t {
         else => {},
     }
 
-    if (left_type_def != .Integer and left_type_def != .Double) {
+    if (left_type_def != .Integer and
+        left_type_def != .UnsignedInteger and
+        left_type_def != .Double)
+    {
         try self.buildPop(null);
     }
 
-    if (right_type_def != .Integer and right_type_def != .Double) {
+    if (right_type_def != .Integer and
+        right_type_def != .UnsignedInteger and
+        right_type_def != .Double)
+    {
         try self.buildPop(null);
     }
 
@@ -3724,40 +3949,43 @@ fn generateConditional(self: *Self, binary: Ast.Binary) Error!?m.MIR_op_t {
 }
 
 fn generateBitwise(self: *Self, binary: Ast.Binary) Error!?m.MIR_op_t {
+    const left_type = self.state.?.ast.nodes.items(.type_def)[binary.left].?.def_type;
+    const is_unsigned = left_type == .UnsignedInteger;
+    const register_type: m.MIR_type_t = @intCast(m.MIR_T_I64);
     const res = m.MIR_new_reg_op(
         self.ctx,
-        try self.REG("res", m.MIR_T_I64),
+        try self.REG("res", register_type),
     );
     const left = m.MIR_new_reg_op(
         self.ctx,
-        try self.REG("left", m.MIR_T_I64),
+        try self.REG("left", register_type),
     );
     const right = m.MIR_new_reg_op(
         self.ctx,
-        try self.REG("right", m.MIR_T_I64),
+        try self.REG("right", register_type),
     );
 
-    try self.unwrap(
-        .Integer,
-        (try self.generateNode(binary.left)).?,
-        left,
-    );
-    try self.unwrap(
-        .Integer,
-        (try self.generateNode(binary.right)).?,
-        right,
-    );
+    try self.unwrap(if (is_unsigned) .UnsignedInteger else .Integer, (try self.generateNode(binary.left)).?, left);
+    try self.unwrap(if (is_unsigned) .UnsignedInteger else .Integer, (try self.generateNode(binary.right)).?, right);
 
     switch (binary.operator) {
         .Ampersand => self.AND(res, left, right),
         .Bor => self.OR(res, left, right),
         .Xor => self.XOR(res, left, right),
         .ShiftLeft => self.SHL(res, left, right),
-        .ShiftRight => self.SHR(res, left, right),
+        .ShiftRight => if (is_unsigned)
+            self.append(m.MIR_new_insn_arr(
+                self.ctx,
+                @backingInt(m.MIR_Instruction.URSH),
+                3,
+                &.{ res, left, right },
+            ))
+        else
+            self.SHR(res, left, right),
         else => unreachable,
     }
 
-    try self.wrap(.Integer, res, res);
+    try self.wrap(if (is_unsigned) .UnsignedInteger else .Integer, res, res);
 
     return res;
 }
@@ -5313,9 +5541,19 @@ fn generateUnary(self: *Self, node: Ast.Node.Index) Error!?m.MIR_op_t {
 
     switch (components.operator) {
         .Bnot => {
-            try self.unwrap(.Integer, left, result);
-            self.NOT(result, result);
-            try self.wrap(.Integer, result, result);
+            if (left_type_def.?.def_type == .UnsignedInteger) {
+                const unsigned_result = m.MIR_new_reg_op(
+                    self.ctx,
+                    try self.REG("unsigned_result", m.MIR_T_I64),
+                );
+                try self.unwrap(.UnsignedInteger, left, unsigned_result);
+                self.NOT(unsigned_result, unsigned_result);
+                try self.wrap(.UnsignedInteger, unsigned_result, result);
+            } else {
+                try self.unwrap(.Integer, left, result);
+                self.NOT(result, result);
+                try self.wrap(.Integer, result, result);
+            }
         },
         .Bang => {
             try self.unwrap(.Boolean, left, result);
@@ -5351,6 +5589,14 @@ fn generateUnary(self: *Self, node: Ast.Node.Index) Error!?m.MIR_op_t {
                 self.NEG(result, result);
 
                 try self.wrap(.Integer, result, result);
+            } else if (left_type_def.?.def_type == .UnsignedInteger) {
+                const unsigned_value = m.MIR_new_reg_op(
+                    self.ctx,
+                    try self.REG("unsigned_value", m.MIR_T_I64),
+                );
+                try self.unwrap(.UnsignedInteger, left, unsigned_value);
+                self.NEG(unsigned_value, unsigned_value);
+                try self.wrap(.Integer, unsigned_value, result);
             } else {
                 const unwrapped = m.MIR_new_reg_op(
                     self.ctx,
@@ -7190,6 +7436,18 @@ inline fn GT(self: *Self, dest: m.MIR_op_t, left: m.MIR_op_t, right: m.MIR_op_t)
     );
 }
 
+/// Emits an unsigned greater-than comparison.
+inline fn UGT(self: *Self, dest: m.MIR_op_t, left: m.MIR_op_t, right: m.MIR_op_t) void {
+    self.append(
+        m.MIR_new_insn_arr(
+            self.ctx,
+            @backingInt(m.MIR_Instruction.UGT),
+            3,
+            &.{ dest, left, right },
+        ),
+    );
+}
+
 inline fn GTS(self: *Self, dest: m.MIR_op_t, left: m.MIR_op_t, right: m.MIR_op_t) void {
     self.append(
         m.MIR_new_insn_arr(
@@ -7231,6 +7489,18 @@ inline fn LT(self: *Self, dest: m.MIR_op_t, left: m.MIR_op_t, right: m.MIR_op_t)
                 left,
                 right,
             },
+        ),
+    );
+}
+
+/// Emits an unsigned less-than comparison.
+inline fn ULT(self: *Self, dest: m.MIR_op_t, left: m.MIR_op_t, right: m.MIR_op_t) void {
+    self.append(
+        m.MIR_new_insn_arr(
+            self.ctx,
+            @backingInt(m.MIR_Instruction.ULT),
+            3,
+            &.{ dest, left, right },
         ),
     );
 }
@@ -7280,6 +7550,18 @@ inline fn GE(self: *Self, dest: m.MIR_op_t, left: m.MIR_op_t, right: m.MIR_op_t)
     );
 }
 
+/// Emits an unsigned greater-than-or-equal comparison.
+inline fn UGE(self: *Self, dest: m.MIR_op_t, left: m.MIR_op_t, right: m.MIR_op_t) void {
+    self.append(
+        m.MIR_new_insn_arr(
+            self.ctx,
+            @backingInt(m.MIR_Instruction.UGE),
+            3,
+            &.{ dest, left, right },
+        ),
+    );
+}
+
 inline fn GES(self: *Self, dest: m.MIR_op_t, left: m.MIR_op_t, right: m.MIR_op_t) void {
     self.append(
         m.MIR_new_insn_arr(
@@ -7321,6 +7603,18 @@ inline fn LE(self: *Self, dest: m.MIR_op_t, left: m.MIR_op_t, right: m.MIR_op_t)
                 left,
                 right,
             },
+        ),
+    );
+}
+
+/// Emits an unsigned less-than-or-equal comparison.
+inline fn ULE(self: *Self, dest: m.MIR_op_t, left: m.MIR_op_t, right: m.MIR_op_t) void {
+    self.append(
+        m.MIR_new_insn_arr(
+            self.ctx,
+            @backingInt(m.MIR_Instruction.ULE),
+            3,
+            &.{ dest, left, right },
         ),
     );
 }
@@ -8000,6 +8294,12 @@ fn outputModule(self: *Self, name: []const u8, module: m.MIR_module_t) void {
 
 pub fn fmod(lhs: Double, rhs: Double) callconv(.c) Value {
     return .fromDouble(@mod(lhs, rhs));
+}
+
+/// Reports a JIT division-by-zero error before terminating the process.
+pub fn throwDivisionByZero(vm: *VM) callconv(.c) noreturn {
+    vm.reportRuntimeErrorWithCurrentStack("Division by zero.");
+    std.process.exit(1);
 }
 
 pub fn throwUnwrapError(vm: *VM) callconv(.c) void {

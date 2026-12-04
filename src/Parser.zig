@@ -9,6 +9,7 @@ const Chunk = @import("Chunk.zig");
 const v = @import("value.zig");
 const Value = v.Value;
 const Integer = v.Integer;
+const UnsignedInteger = v.UnsignedInteger;
 const FFI = @import("FFI.zig");
 const Ast = @import("Ast.zig");
 const GC = @import("GC.zig");
@@ -22,6 +23,43 @@ const static_libraries = @import("lib/static_libraries.zig");
 const print = @import("io.zig").print;
 
 const libs = static_libraries.nativeLibraries(is_wasm);
+
+const Self = @This();
+
+process: Init,
+ast: Ast,
+gc: *GC,
+perf: ?*Perf = null,
+scanner: ?Scanner = null,
+current_token: ?Ast.TokenIndex = null,
+/// Absolute root directory of the package being run.
+root_dir: []const u8 = &.{},
+script_name: []const u8 = &.{},
+/// If true the script is being imported
+imported: bool = false,
+/// True when parsing a declaration inside an export statement
+exporting: bool = false,
+/// Cached imported functions (shared across instances of Parser)
+imports: *std.StringHashMapUnmanaged(ScriptImport),
+/// Keep track of things imported by the current script
+script_imports: std.StringHashMapUnmanaged(LocalScriptImport) = .empty,
+/// Nesting depth of expressions currently being parsed from string interpolation bodies.
+in_string_interpolation: usize = 0,
+test_count: u64 = 0,
+// FIXME: use SinglyLinkedList instead of heap allocated ptrs
+current: ?*Frame = null,
+current_object: ?ObjectFrame = null,
+globals: std.ArrayList(Global) = .empty,
+globals_lookup: Ast.QualifiedName.HashMap(usize) = .empty,
+namespace: ?[]const Ast.TokenIndex = null,
+flavor: RunFlavor,
+ffi: FFI,
+reporter: Reporter,
+/// DynLib lookup cache
+dlib_symbols: *std.StringHashMapUnmanaged(Dlib),
+
+/// Jump to patch at end of current expression with a optional unwrapping in the middle of it
+opt_jumps: ?std.ArrayList(Precedence) = null,
 
 /// Cross-platform dynamic library wrapper used while Zig's std.DynLib has no Windows implementation.
 const DynLib = struct {
@@ -122,43 +160,6 @@ pub const Dlib = struct {
         self.symbols.deinit(allocator);
     }
 };
-
-const Self = @This();
-
-process: Init,
-ast: Ast,
-gc: *GC,
-perf: ?*Perf = null,
-scanner: ?Scanner = null,
-current_token: ?Ast.TokenIndex = null,
-/// Absolute root directory of the package being run.
-root_dir: []const u8 = &.{},
-script_name: []const u8 = &.{},
-/// If true the script is being imported
-imported: bool = false,
-/// True when parsing a declaration inside an export statement
-exporting: bool = false,
-/// Cached imported functions (shared across instances of Parser)
-imports: *std.StringHashMapUnmanaged(ScriptImport),
-/// Keep track of things imported by the current script
-script_imports: std.StringHashMapUnmanaged(LocalScriptImport) = .empty,
-/// Nesting depth of expressions currently being parsed from string interpolation bodies.
-in_string_interpolation: usize = 0,
-test_count: u64 = 0,
-// FIXME: use SinglyLinkedList instead of heap allocated ptrs
-current: ?*Frame = null,
-current_object: ?ObjectFrame = null,
-globals: std.ArrayList(Global) = .empty,
-globals_lookup: Ast.QualifiedName.HashMap(usize) = .empty,
-namespace: ?[]const Ast.TokenIndex = null,
-flavor: RunFlavor,
-ffi: FFI,
-reporter: Reporter,
-/// DynLib lookup cache
-dlib_symbols: *std.StringHashMapUnmanaged(Dlib),
-
-/// Jump to patch at end of current expression with a optional unwrapping in the middle of it
-opt_jumps: ?std.ArrayList(Precedence) = null,
 
 pub fn init(
     process: Init,
@@ -780,6 +781,7 @@ const rules = std.EnumArray(Token.Tag, ParseRule).initDefault(
         .If = .{ .prefix = inlineIf },
         .Is = .{ .infix = is, .precedence = .IsAs },
         .IntegerValue = .{ .prefix = literal },
+        .UnsignedIntegerValue = .{ .prefix = literal },
         .DoubleValue = .{ .prefix = literal },
         .String = .{ .prefix = string },
         .Identifier = .{ .prefix = variable },
@@ -1726,6 +1728,7 @@ fn simpleTypeFromToken(token: Token.Tag) ?obj.ObjTypeDef.Type {
         .Ud => .UserData,
         .Str => .String,
         .Int => .Integer,
+        .UInt => .UnsignedInteger,
         .Double => .Double,
         .Bool => .Boolean,
         .Range => .Range,
@@ -1774,7 +1777,7 @@ fn declaration(self: *Self, docblock: ?Ast.TokenIndex) Error!?Ast.Node.Index {
         // FIXME: shouldn't we call parseTypeDef??
 
         // Simple types
-        for ([_]Token.Tag{ .Pat, .Ud, .Str, .Int, .Double, .Bool, .Range, .Type, .Any }) |token| {
+        for ([_]Token.Tag{ .Pat, .Ud, .Str, .Int, .UInt, .Double, .Bool, .Range, .Type, .Any }) |token| {
             if (try self.match(token)) {
                 break :variable try self.varDeclaration(
                     identifier,
@@ -2447,7 +2450,7 @@ fn resolvePlaceholderWithRelation(
             } else if (resolved_type.def_type == .List or resolved_type.def_type == .String) {
                 try self.resolvePlaceholder(
                     child,
-                    self.gc.type_registry.int_type,
+                    self.gc.type_registry.uint_type,
                     false,
                 );
             } else {
@@ -3154,6 +3157,34 @@ fn parseTypeDef(
                     .{
                         .optional = optional,
                         .def_type = .Integer,
+                    },
+                ),
+                .components = .{
+                    .SimpleType = {},
+                },
+            },
+        );
+    } else if (try self.match(.UInt)) {
+        const optional = try self.match(.Question);
+
+        if (mutable) {
+            self.reporter.report(
+                .mutable_forbidden,
+                self.ast.tokens.get(mutable_token.?),
+                self.ast.tokens.get(self.current_token.? - 1),
+                "`uint` can't be mutable",
+            );
+        }
+
+        return self.ast.appendNode(
+            .{
+                .tag = .SimpleType,
+                .location = if (mutable_token) |t| t else if (optional) self.current_token.? - 2 else self.current_token.? - 1,
+                .end_location = self.current_token.? - 1,
+                .type_def = try self.gc.type_registry.getTypeDef(
+                    .{
+                        .optional = optional,
+                        .def_type = .UnsignedInteger,
                     },
                 ),
                 .components = .{
@@ -4460,6 +4491,13 @@ fn literal(self: *Self, _: bool) Error!Ast.Node.Index {
             };
             node.type_def = self.gc.type_registry.int_type;
         },
+        .UnsignedIntegerValue => {
+            node.tag = .UnsignedInteger;
+            node.components = .{
+                .UnsignedInteger = self.ast.tokens.items(.literal)[node.location].UnsignedInteger,
+            };
+            node.type_def = self.gc.type_registry.uint_type;
+        },
         .DoubleValue => {
             node.tag = .Double;
             node.components = .{
@@ -5247,7 +5285,7 @@ fn dot(self: *Self, can_assign: bool, callee: Ast.Node.Index) Error!Ast.Node.Ind
         );
     }
 
-    if (try self.match(.IntegerValue)) {
+    if (try self.match(.IntegerValue) or try self.match(.UnsignedIntegerValue)) {
         const index_token = self.current_token.? - 1;
         const index = self.ast.tokens.items(.lexeme)[index_token];
 
@@ -5943,7 +5981,11 @@ fn unary(self: *Self, _: bool) Error!Ast.Node.Index {
             .tag = .Unary,
             .location = start_location,
             .end_location = self.current_token.? - 1,
-            .type_def = self.ast.nodes.items(.type_def)[left],
+            .type_def = if (operator == .Minus and
+                self.ast.nodes.items(.type_def)[left].?.def_type == .UnsignedInteger)
+                self.gc.type_registry.int_type
+            else
+                self.ast.nodes.items(.type_def)[left],
             .components = .{
                 .Unary = .{
                     .operator = operator,
@@ -8639,7 +8681,7 @@ fn enumDeclaration(self: *Self) Error!Ast.Node.Index {
     var def_cases = std.ArrayList([]const u8).empty;
     var cases_loc = std.ArrayList(Ast.TokenIndex).empty;
     var values_omitted = true;
-    var case_index: v.Integer = 0;
+    var case_index: i64 = 0;
     while (!self.check(.RightBrace) and !self.check(.Eof)) : (case_index += 1) {
         if (case_index > std.math.maxInt(u24)) {
             const location = self.ast.tokens.get(self.current_token.? - 1);
@@ -8689,12 +8731,32 @@ fn enumDeclaration(self: *Self) Error!Ast.Node.Index {
                                 .end_location = self.current_token.? - 1,
                                 .type_def = self.gc.type_registry.int_type,
                                 .components = .{
-                                    .Integer = case_index,
+                                    .Integer = @intCast(case_index),
                                 },
                             },
                         ),
                     },
                 );
+                if (enum_case_type.def_type == .UnsignedInteger) {
+                    try cases.append(
+                        self.gc.allocator,
+                        .{
+                            .name = case_name_token,
+                            .docblock = docblock,
+                            .value = try self.ast.appendNode(
+                                .{
+                                    .tag = .UnsignedInteger,
+                                    .location = self.current_token.? - 1,
+                                    .end_location = self.current_token.? - 1,
+                                    .type_def = self.gc.type_registry.uint_type,
+                                    .components = .{
+                                        .UnsignedInteger = @intCast(case_index),
+                                    },
+                                },
+                            ),
+                        },
+                    );
+                }
             } else {
                 try cases.append(
                     self.gc.allocator,
@@ -8766,6 +8828,8 @@ fn enumDeclaration(self: *Self) Error!Ast.Node.Index {
                 try self.ast.slice().toValue(case_value, self.gc)
             else if (enum_type.def_type == .Integer)
                 Value.fromInteger(@intCast(idx))
+            else if (enum_type.def_type == .UnsignedInteger)
+                Value.fromUnsignedInteger(@intCast(idx))
             else if (enum_type.def_type == .String)
                 (try self.gc.copyString(self.ast.tokens.items(.lexeme)[case.name])).toValue()
             else
@@ -10566,7 +10630,7 @@ fn forEachStatement(self: *Self) Error!Ast.Node.Index {
 
     // Infer key/value type
     const key_type = switch (iterable_type_def.def_type) {
-        .List, .String => self.gc.type_registry.int_type,
+        .List, .String => self.gc.type_registry.uint_type,
         .Map => iterable_type_def.resolved_type.?.Map.key_type,
         .Range => self.gc.type_registry.int_type,
         .Placeholder => placeholder: {

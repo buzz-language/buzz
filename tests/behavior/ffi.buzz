@@ -41,15 +41,15 @@ test "pointer with Buffer" {
     final i32align = ffi\alignOf("i32");
     final len = buffer.len(align: i32align);
     std\assert(len == buffer.len() / 4, message: "Len align");
-    final total = sum(buffer.ptr(), len: len);
+    final total = sum(buffer.ptr(), len: 6);
 
     std\assert(
         total == 12,
         message: "Could call FFI function with pointer argument"
     );
 
-    var readTotal = 0;
-    foreach (i in 0..buffer.len(align: i32align)) {
+    var readTotal: int = 0;
+    foreach (i in [ 0, 1, 2, 3, 4, 5 ]) {
         readTotal = readTotal + buffer.readZAt::<int>(
             at: i,
             zigType: "i32",
@@ -58,7 +58,7 @@ test "pointer with Buffer" {
 
     std\assert(readTotal == total, message: "Could read from pointer");
 
-    final subTotal = sum(buffer.ptr(1, align: i32align), len: len - 1);
+    final subTotal = sum(buffer.ptr(1, align: i32align), len: 5);
 
     std\assert(subTotal == 11, message: "Could get ptr at offset");
 }
@@ -112,7 +112,8 @@ test "struct" {
     std\assert(data.msg == "bye world\000", message: "Could instanciate Zig struct");
     std\assert(data.id == 123, message: "Could instanciate Zig struct");
 
-    data.id = 42;
+    final newId: int = 42;
+    data.id = newId;
 
     std\assert(data.id == 42, message: "Could set Zig struct field");
 

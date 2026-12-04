@@ -1,7 +1,7 @@
 import "buzz:std";
 
 test "labeled break" {
-    var i = 0;
+    var i: int = 0;
     while (i < 100) :here {
         i = i + 1;
 
@@ -14,7 +14,7 @@ test "labeled break" {
 }
 
 test "labeled break in nested loop" {
-    var i = 0;
+    var i: int = 0;
     foreach (_ in 0..100) :here {
         _ = "hello";
 
@@ -31,7 +31,7 @@ test "labeled break in nested loop" {
 }
 
 test "labeled break in deeply nested loop" {
-    var i = 0;
+    var i: int = 0;
     foreach (j in 0..100) :here {
         _ = "hello";
 
@@ -52,7 +52,7 @@ test "labeled break in deeply nested loop" {
 }
 
 test "labeled continue" {
-    var i = 0;
+    var i: int = 0;
     foreach (j in 0..10) :here {
         if (j == 3) {
             continue here;

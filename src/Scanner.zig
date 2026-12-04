@@ -461,16 +461,18 @@ fn number(self: *Self) Token {
         null;
 
     const int = if (!is_double)
-        std.fmt.parseInt(v.Integer, self.source[self.current.start..self.current.offset], 10) catch {
+        std.fmt.parseInt(i64, self.source[self.current.start..self.current.offset], 10) catch {
             return self.makeToken(.Error, .{ .String = "int overflow" });
         }
     else
         null;
 
-    return self.makeToken(
-        if (is_double) .DoubleValue else .IntegerValue,
-        if (is_double) .{ .Double = double.? } else .{ .Integer = int.? },
-    );
+    return if (is_double)
+        self.makeToken(.DoubleValue, .{ .Double = double.? })
+    else if (int.? < 0)
+        self.makeToken(.IntegerValue, .{ .Integer = @intCast(int.?) })
+    else
+        self.makeToken(.UnsignedIntegerValue, .{ .UnsignedInteger = @intCast(int.?) });
 }
 
 fn byte(self: *Self) Token {
@@ -525,9 +527,13 @@ fn binary(self: *Self) Token {
     }
 
     return self.makeToken(
-        .IntegerValue,
+        .UnsignedIntegerValue,
         .{
-            .Integer = std.fmt.parseInt(v.Integer, self.source[self.current.start + 2 .. self.current.offset], 2) catch {
+            .UnsignedInteger = std.fmt.parseInt(
+                v.UnsignedInteger,
+                self.source[self.current.start + 2 .. self.current.offset],
+                2,
+            ) catch {
                 return self.makeToken(.Error, .{ .String = "int overflow" });
             },
         },
@@ -562,9 +568,13 @@ fn hexa(self: *Self) Token {
     }
 
     return self.makeToken(
-        .IntegerValue,
+        .UnsignedIntegerValue,
         .{
-            .Integer = std.fmt.parseInt(v.Integer, self.source[self.current.start + 2 .. self.current.offset], 16) catch {
+            .UnsignedInteger = std.fmt.parseInt(
+                v.UnsignedInteger,
+                self.source[self.current.start + 2 .. self.current.offset],
+                16,
+            ) catch {
                 return self.makeToken(.Error, .{ .String = "int overflow" });
             },
         },
@@ -834,6 +844,7 @@ pub fn highlight(self: *Self, out: *std.Io.Writer, true_color: bool) void {
                     .In,
                     .Str,
                     .Int,
+                    .UInt,
                     .Double,
                     .Bool,
                     .Pat,
@@ -907,6 +918,7 @@ pub fn highlight(self: *Self, out: *std.Io.Writer, true_color: bool) void {
                     .Spread,
                     => if (true_color) Color.punctuation else Color.bright_white,
                     .IntegerValue,
+                    .UnsignedIntegerValue,
                     .DoubleValue,
                     => if (true_color) Color.number else Color.yellow,
                     .String, .Pattern => if (true_color) Color.string else Color.green,

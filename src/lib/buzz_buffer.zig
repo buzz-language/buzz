@@ -203,7 +203,7 @@ const Buffer = struct {
 };
 
 fn innerBufferNew(ctx: *api.NativeCtx) !c_int {
-    const capacity = ctx.vm.bz_peek(0).integer();
+    const capacity = ctx.vm.bz_peek(0).unsignedInteger();
 
     const buffer = try api.VM.allocator.create(Buffer);
     buffer.* = Buffer.init(api.VM.allocator, @intCast(capacity)) catch |err| {
@@ -247,7 +247,7 @@ pub export fn BufferDeinit(ctx: *api.NativeCtx) callconv(.c) c_int {
 
 pub export fn BufferRead(ctx: *api.NativeCtx) callconv(.c) c_int {
     var buffer = Buffer.fromUserData(ctx.vm.bz_peek(1).bz_getUserDataPtr());
-    const n = ctx.vm.bz_peek(0).integer();
+    const n = ctx.vm.bz_peek(0).unsignedInteger();
 
     const read_slice = buffer.read(@intCast(n));
     if (read_slice) |uread_slice| {
@@ -293,8 +293,8 @@ pub export fn BufferWrite(ctx: *api.NativeCtx) callconv(.c) c_int {
 
 pub export fn BufferSetAt(ctx: *api.NativeCtx) callconv(.c) c_int {
     var buffer = Buffer.fromUserData(ctx.vm.bz_peek(2).bz_getUserDataPtr());
-    const index = ctx.vm.bz_peek(1).integer();
-    const value = ctx.vm.bz_peek(0).integer();
+    const index = ctx.vm.bz_peek(1).unsignedInteger();
+    const value = ctx.vm.bz_peek(0).unsignedInteger();
 
     buffer.setAt(@intCast(index), @intCast(value)) catch |err| {
         switch (err) {
@@ -480,10 +480,10 @@ pub export fn BufferEmpty(ctx: *api.NativeCtx) callconv(.c) c_int {
 
 pub export fn BufferLen(ctx: *api.NativeCtx) callconv(.c) c_int {
     const buffer = Buffer.fromUserData(ctx.vm.bz_peek(1).bz_getUserDataPtr());
-    const buf_align = ctx.vm.bz_peek(0).integer();
+    const buf_align = ctx.vm.bz_peek(0).unsignedInteger();
 
     ctx.vm.bz_push(
-        .fromInteger(
+        .fromUnsignedInteger(
             @intCast(buffer.buffer.items.len / @as(usize, @intCast(buf_align))),
         ),
     );
@@ -494,7 +494,7 @@ pub export fn BufferLen(ctx: *api.NativeCtx) callconv(.c) c_int {
 pub export fn BufferCursor(ctx: *api.NativeCtx) callconv(.c) c_int {
     const buffer = Buffer.fromUserData(ctx.vm.bz_peek(0).bz_getUserDataPtr());
 
-    ctx.vm.bz_push(.fromInteger(@intCast(buffer.cursor)));
+    ctx.vm.bz_push(.fromUnsignedInteger(@intCast(buffer.cursor)));
 
     return 1;
 }
@@ -517,8 +517,8 @@ pub export fn BufferBuffer(ctx: *api.NativeCtx) callconv(.c) c_int {
 
 pub export fn BufferPtr(ctx: *api.NativeCtx) callconv(.c) c_int {
     const buffer = Buffer.fromUserData(ctx.vm.bz_peek(2).bz_getUserDataPtr());
-    const at = ctx.vm.bz_peek(1).integer();
-    const alignment = ctx.vm.bz_peek(0).integer();
+    const at = ctx.vm.bz_peek(1).unsignedInteger();
+    const alignment = ctx.vm.bz_peek(0).unsignedInteger();
 
     ctx.vm.bz_push(
         ctx.vm.bz_newUserData(
@@ -531,10 +531,10 @@ pub export fn BufferPtr(ctx: *api.NativeCtx) callconv(.c) c_int {
 
 pub export fn BufferAt(ctx: *api.NativeCtx) callconv(.c) c_int {
     const buffer = Buffer.fromUserData(ctx.vm.bz_peek(1).bz_getUserDataPtr());
-    const number = ctx.vm.bz_peek(0).integer();
+    const number = ctx.vm.bz_peek(0).unsignedInteger();
 
     ctx.vm.bz_push(
-        .fromInteger(buffer.at(@intCast(number))),
+        .fromUnsignedInteger(@intCast(buffer.at(@intCast(number)))),
     );
 
     return 1;
@@ -654,7 +654,7 @@ pub export fn BufferWriteZ(ctx: *api.NativeCtx) callconv(.c) c_int {
 
 pub export fn BufferWriteZAt(ctx: *api.NativeCtx) callconv(.c) c_int {
     const buffer = Buffer.fromUserData(ctx.vm.bz_peek(3).bz_getUserDataPtr());
-    const index = ctx.vm.bz_peek(2).integer();
+    const index = ctx.vm.bz_peek(2).unsignedInteger();
     var len: usize = 0;
     const ztype = ctx.vm.bz_peek(1).bz_valueToString(&len).?;
     const values = ctx.vm.bz_peek(0);
@@ -732,7 +732,7 @@ pub export fn BufferWriteStruct(ctx: *api.NativeCtx) callconv(.c) c_int {
 pub export fn BufferWriteStructAt(ctx: *api.NativeCtx) callconv(.c) c_int {
     const buffer = Buffer.fromUserData(ctx.vm.bz_peek(3).bz_getUserDataPtr());
     const type_def = ctx.vm.bz_peek(2);
-    const index = ctx.vm.bz_peek(1).integer();
+    const index = ctx.vm.bz_peek(1).unsignedInteger();
     const values = ctx.vm.bz_peek(0);
 
     return if (!rawWriteStruct(
@@ -776,7 +776,7 @@ pub export fn BufferReadStruct(ctx: *api.NativeCtx) callconv(.c) c_int {
 
 pub export fn BufferReadStructAt(ctx: *api.NativeCtx) callconv(.c) c_int {
     const buffer = Buffer.fromUserData(ctx.vm.bz_peek(2).bz_getUserDataPtr());
-    const index: usize = @intCast(ctx.vm.bz_peek(1).integer());
+    const index: usize = @intCast(ctx.vm.bz_peek(1).unsignedInteger());
     const type_def = ctx.vm.bz_peek(0);
 
     ctx.vm.bz_push(
@@ -834,7 +834,7 @@ pub export fn BufferReadZ(ctx: *api.NativeCtx) callconv(.c) c_int {
 
 pub export fn BufferReadZAt(ctx: *api.NativeCtx) callconv(.c) c_int {
     const buffer = Buffer.fromUserData(ctx.vm.bz_peek(2).bz_getUserDataPtr());
-    const index: usize = @intCast(ctx.vm.bz_peek(1).integer());
+    const index: usize = @intCast(ctx.vm.bz_peek(1).unsignedInteger());
     var len: usize = 0;
     const ztype = ctx.vm.bz_peek(0).bz_valueToString(&len).?;
 

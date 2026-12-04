@@ -57,11 +57,13 @@ pub fn len(ctx: *obj.NativeCtx) callconv(.c) c_int {
     const range = ctx.vm.peek(0).obj().access(obj.ObjRange, .Range, ctx.vm.gc).?;
 
     ctx.vm.push(
-        v.Value.fromInteger(
-            if (range.low < range.high)
-                range.high - range.low
-            else
-                range.low - range.high,
+        v.Value.fromUnsignedInteger(
+            @intCast(
+                if (range.low < range.high)
+                    range.high - range.low
+                else
+                    range.low - range.high,
+            ),
         ),
     );
 
@@ -172,10 +174,13 @@ pub fn low(ctx: *obj.NativeCtx) callconv(.c) c_int {
 
 pub fn contains(ctx: *obj.NativeCtx) callconv(.c) c_int {
     const range = ctx.vm.peek(1).obj().access(obj.ObjRange, .Range, ctx.vm.gc).?;
-    const value = if (ctx.vm.peek(0).isInteger())
-        @as(v.Double, @floatFromInt(ctx.vm.peek(0).integer()))
+    const match_value = ctx.vm.peek(0);
+    const value = if (match_value.isInteger())
+        @as(v.Double, @floatFromInt(match_value.integer()))
+    else if (match_value.isUnsignedInteger())
+        @as(v.Double, @floatFromInt(match_value.unsignedInteger()))
     else
-        ctx.vm.peek(0).double();
+        match_value.double();
     const low_value: v.Double = @floatFromInt(range.low);
     const high_value: v.Double = @floatFromInt(range.high);
 

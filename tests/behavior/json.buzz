@@ -35,7 +35,7 @@ test "Boxed.q" {
     final boxed = serialize\Boxed.init(data);
 
     std\assert(
-        boxed.q([ "submap", "subsubmap", "one" ]).integer() == 1,
+        boxed.q([ "submap", "subsubmap", "one" ]).unsignedInteger() == 1,
         message: "Boxed.q"
     );
 }
@@ -51,7 +51,7 @@ test "Boxed.q again" {
 
     final boxed = serialize\Boxed.init(data);
 
-    std\assert(boxed.q([ "one", "two", "three" ]).integer() == 3);
+    std\assert(boxed.q([ "one", "two", "three" ]).unsignedInteger() == 3);
 }
 
 test "Old bug with incorrect circular reference error" {

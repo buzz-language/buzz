@@ -26,17 +26,19 @@ pub fn BuzzApi(comptime name: []const u8, comptime methods: anytype) type {
 
 pub const Double = f64;
 pub const Integer = i48;
+pub const UnsignedInteger = u48;
 
 // FIXME: can we avoid duplicating this code from value.zig?
 // Internal runtime-only tagged immediates may exist without being surfaced here.
 const Tag = u3;
-const TagBoolean: Tag = 0;
-const TagInteger: Tag = 1;
-const TagNull: Tag = 2;
-const TagVoid: Tag = 3;
-const TagObj: Tag = 4;
-const TagError: Tag = 5;
-const TagSentinel: Tag = 6;
+pub const TagBoolean: Tag = 0;
+pub const TagInteger: Tag = 1;
+pub const TagUnsignedInteger: Tag = 2;
+pub const TagNull: Tag = 3;
+pub const TagVoid: Tag = 4;
+pub const TagObj: Tag = 5;
+pub const TagError: Tag = 6;
+pub const TagSentinel: Tag = 7;
 
 /// Most significant bit.
 const SignMask: u64 = 1 << 63;
@@ -52,14 +54,18 @@ const BooleanMask: u64 = TaggedValueMask | (@as(u64, TagBoolean) << 32);
 const FalseMask: u64 = BooleanMask;
 const TrueBitMask: u64 = 1;
 const TrueMask: u64 = BooleanMask | TrueBitMask;
-const IntegerMask: u64 = TaggedValueMask | (@as(u64, TagInteger) << 49);
+const IntegerMask: u64 = TaggedValueMask | (@as(u64, TagInteger) << 48);
+const UnsignedIntegerMask: u64 = TaggedValueMask | (@as(u64, TagUnsignedInteger) << 48);
 const NullMask: u64 = TaggedValueMask | (@as(u64, TagNull) << 32);
 const VoidMask: u64 = TaggedValueMask | (@as(u64, TagVoid) << 32);
 const ErrorMask: u64 = TaggedValueMask | (@as(u64, TagError) << 32);
 const SentinelMask: u64 = TaggedValueMask | (@as(u64, TagSentinel) << 32);
 
 const TagMask: u32 = (1 << 3) - 1;
-const TaggedPrimitiveMask = TaggedValueMask | (@as(u64, TagMask) << 32) | IntegerMask;
+const TaggedPrimitiveMask = TaggedValueMask |
+    (@as(u64, TagMask) << 32) |
+    IntegerMask |
+    UnsignedIntegerMask;
 
 pub const Value = extern struct {
     val: u64,
@@ -80,6 +86,9 @@ pub const Value = extern struct {
         return .{ .val = IntegerMask | @as(u48, @bitCast(val)) };
     }
 
+    pub fn fromUnsignedInteger(val: UnsignedInteger) Value {
+        return .{ .val = UnsignedIntegerMask | val };
+    }
     pub fn fromDouble(val: Double) Value {
         return .{ .val = @as(u64, @bitCast(val)) };
     }
@@ -100,12 +109,16 @@ pub const Value = extern struct {
         return self.val & (TaggedUpperValueMask | SignMask) == IntegerMask;
     }
 
+    pub fn isUnsignedInteger(self: Value) bool {
+        return self.val & (TaggedUpperValueMask | SignMask) == UnsignedIntegerMask;
+    }
+
     pub fn isDouble(self: Value) bool {
         return self.val & TaggedValueMask != TaggedValueMask;
     }
 
     pub fn isNumber(self: Value) bool {
-        return self.isDouble() or self.isInteger();
+        return self.isDouble() or self.isInteger() or self.isUnsignedInteger();
     }
 
     pub fn isObj(self: Value) bool {
@@ -134,6 +147,10 @@ pub const Value = extern struct {
 
     pub fn integer(self: Value) Integer {
         return @bitCast(@as(u48, @intCast(self.val & 0xffffffffffff)));
+    }
+
+    pub fn unsignedInteger(self: Value) UnsignedInteger {
+        return @bitCast(@as(UnsignedInteger, @intCast(self.val & 0xffffffffffff)));
     }
 
     pub fn double(self: Value) Double {
@@ -301,6 +318,7 @@ pub const VM = opaque {
     pub extern fn bz_zigType(vm: *VM, ztype: [*]const u8, len: usize, expected_type: *Value) callconv(.c) ?*ZigType;
     pub extern fn bz_stringType(vm: *VM) callconv(.c) Value;
     pub extern fn bz_intType(vm: *VM) callconv(.c) Value;
+    pub extern fn bz_uintType(vm: *VM) callconv(.c) Value;
     pub extern fn bz_mapType(vm: *VM, key_type: Value, value_type: Value, mutable: bool) callconv(.c) Value;
     pub extern fn bz_listType(vm: *VM, item_type: Value, mutable: bool) callconv(.c) Value;
     pub extern fn bz_getStringProperty(vm: *VM, string: Value, method_idx: usize) callconv(.c) Value;

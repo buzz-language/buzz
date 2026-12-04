@@ -1,0 +1,6 @@
+// Division by zero.
+fun divideSigned(dividend: int, divisor: int) > int => dividend / divisor;
+
+test "signed integer division by zero raises a runtime error" {
+    _ = divideSigned(dividend: 12, divisor: 0);
+}

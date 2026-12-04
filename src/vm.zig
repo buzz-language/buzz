@@ -716,28 +716,40 @@ pub const VM = struct {
             .OP_LESS = OP_LESS,
             .OP_ADD_F = OP_ADD_F,
             .OP_ADD_I = OP_ADD_I,
+            .OP_ADD_U = OP_ADD_U,
             .OP_ADD_STRING = OP_ADD_STRING,
             .OP_ADD_LIST = OP_ADD_LIST,
             .OP_ADD_MAP = OP_ADD_MAP,
             .OP_SUBTRACT_I = OP_SUBTRACT_I,
+            .OP_SUBTRACT_U = OP_SUBTRACT_U,
             .OP_SUBTRACT_F = OP_SUBTRACT_F,
             .OP_MULTIPLY_I = OP_MULTIPLY_I,
+            .OP_MULTIPLY_U = OP_MULTIPLY_U,
             .OP_MULTIPLY_F = OP_MULTIPLY_F,
             .OP_DIVIDE_I = OP_DIVIDE_I,
+            .OP_DIVIDE_U = OP_DIVIDE_U,
             .OP_DIVIDE_F = OP_DIVIDE_F,
             .OP_MOD_I = OP_MOD_I,
+            .OP_MOD_U = OP_MOD_U,
             .OP_MOD_F = OP_MOD_F,
             .OP_BNOT = OP_BNOT,
+            .OP_BNOT_U = OP_BNOT_U,
             .OP_BAND = OP_BAND,
+            .OP_BAND_U = OP_BAND_U,
             .OP_BOR = OP_BOR,
+            .OP_BOR_U = OP_BOR_U,
             .OP_XOR = OP_XOR,
+            .OP_XOR_U = OP_XOR_U,
             .OP_SHL = OP_SHL,
+            .OP_SHL_U = OP_SHL_U,
             .OP_SHR = OP_SHR,
+            .OP_SHR_U = OP_SHR_U,
 
             .OP_UNWRAP = OP_UNWRAP,
 
             .OP_NOT = OP_NOT,
             .OP_NEGATE_I = OP_NEGATE_I,
+            .OP_NEGATE_U = OP_NEGATE_U,
             .OP_NEGATE_F = OP_NEGATE_F,
 
             .OP_SWAP = OP_SWAP,
@@ -1290,11 +1302,26 @@ pub const VM = struct {
     }
 
     fn OP_NEGATE_I(self: *Self, frame: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
-        self.push(
-            .fromInteger(
-                -%self.pop().integer(),
-            ),
+        self.push(.fromInteger(-%self.pop().integer()));
+
+        const next_full_instruction = self.readInstruction(frame);
+        @call(
+            dispatch_call_modifier,
+            dispatch,
+            .{
+                self,
+                frame,
+                next_full_instruction,
+                getCode(next_full_instruction),
+                getArg(next_full_instruction),
+            },
         );
+    }
+
+    /// Negates a uint operand and produces an int result.
+    fn OP_NEGATE_U(self: *Self, frame: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
+        const value = self.pop().unsignedInteger();
+        self.push(.fromInteger(@truncate(-@as(i64, @intCast(value)))));
 
         const next_full_instruction = self.readInstruction(frame);
         @call(
@@ -2501,8 +2528,16 @@ pub const VM = struct {
     }
 
     fn OP_RANGE(self: *Self, _: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
-        const high = self.pop().integer();
-        const low = self.pop().integer();
+        const high_value = self.pop();
+        const low_value = self.pop();
+        const high = if (high_value.isUnsignedInteger())
+            @as(v.Integer, @bitCast(high_value.unsignedInteger()))
+        else
+            high_value.integer();
+        const low = if (low_value.isUnsignedInteger())
+            @as(v.Integer, @bitCast(low_value.unsignedInteger()))
+        else
+            low_value.integer();
 
         self.push(
             Value.fromObj((self.gc.allocateObject(
@@ -3614,9 +3649,9 @@ pub const VM = struct {
     }
 
     fn OP_BNOT(self: *Self, frame: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
-        const value = self.pop();
+        const value = self.pop().integer();
 
-        self.push(.fromInteger(~value.integer()));
+        self.push(.fromInteger(~value));
 
         const next_full_instruction = self.readInstruction(frame);
         @call(
@@ -3632,28 +3667,88 @@ pub const VM = struct {
         );
     }
 
+    /// Complements a uint operand while preserving its unsigned type.
+    fn OP_BNOT_U(self: *Self, frame: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
+        self.push(.fromUnsignedInteger(~self.pop().unsignedInteger()));
+        const next_full_instruction = self.readInstruction(frame);
+        @call(
+            dispatch_call_modifier,
+            dispatch,
+            .{
+                self,
+                frame,
+                next_full_instruction,
+                getCode(next_full_instruction),
+                getArg(next_full_instruction),
+            },
+        );
+    }
+
+    /// Compares numeric values without treating a uint payload as a signed integer.
+    fn compareNumbers(left_value: Value, right_value: Value) std.math.Order {
+        if (left_value.isDouble() or right_value.isDouble()) {
+            const left_double = if (left_value.isDouble())
+                left_value.double()
+            else if (left_value.isInteger())
+                @as(v.Double, @floatFromInt(left_value.integer()))
+            else
+                @as(v.Double, @floatFromInt(left_value.unsignedInteger()));
+            const right_double = if (right_value.isDouble())
+                right_value.double()
+            else if (right_value.isInteger())
+                @as(v.Double, @floatFromInt(right_value.integer()))
+            else
+                @as(v.Double, @floatFromInt(right_value.unsignedInteger()));
+
+            if (left_double < right_double) return .lt;
+            if (left_double > right_double) return .gt;
+            return .eq;
+        }
+
+        const left_integer = left_value.integerOrNull();
+        const right_integer = right_value.integerOrNull();
+        if (left_integer) |left| {
+            if (right_integer) |right| {
+                if (left < right) return .lt;
+                if (left > right) return .gt;
+                return .eq;
+            }
+
+            if (left < 0) {
+                return .lt;
+            }
+
+            const left_unsigned: v.UnsignedInteger = @intCast(left);
+            const right_unsigned = right_value.unsignedInteger();
+            if (left_unsigned < right_unsigned) return .lt;
+            if (left_unsigned > right_unsigned) return .gt;
+            return .eq;
+        }
+
+        if (right_integer) |right| {
+            if (right < 0) {
+                return .gt;
+            }
+
+            const left_unsigned = left_value.unsignedInteger();
+            const right_unsigned: v.UnsignedInteger = @intCast(right);
+            if (left_unsigned < right_unsigned) return .lt;
+            if (left_unsigned > right_unsigned) return .gt;
+            return .eq;
+        }
+
+        const left_unsigned = left_value.unsignedInteger();
+        const right_unsigned = right_value.unsignedInteger();
+        if (left_unsigned < right_unsigned) return .lt;
+        if (left_unsigned > right_unsigned) return .gt;
+        return .eq;
+    }
+
     fn OP_GREATER(self: *Self, frame: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
         const right_value = self.pop();
         const left_value = self.pop();
 
-        const left_f = if (left_value.isDouble()) left_value.double() else null;
-        const left_i = if (left_value.isInteger()) left_value.integer() else null;
-        const right_f = if (right_value.isDouble()) right_value.double() else null;
-        const right_i = if (right_value.isInteger()) right_value.integer() else null;
-
-        if (left_f) |lf| {
-            if (right_f) |rf| {
-                self.push(.fromBoolean(lf > rf));
-            } else {
-                self.push(.fromBoolean(lf > @as(v.Double, @floatFromInt(right_i.?))));
-            }
-        } else {
-            if (right_f) |rf| {
-                self.push(.fromBoolean(@as(v.Double, @floatFromInt(left_i.?)) > rf));
-            } else {
-                self.push(.fromBoolean(left_i.? > right_i.?));
-            }
-        }
+        self.push(.fromBoolean(compareNumbers(left_value, right_value) == .gt));
 
         const next_full_instruction = self.readInstruction(frame);
         @call(
@@ -3673,24 +3768,7 @@ pub const VM = struct {
         const right_value = self.pop();
         const left_value = self.pop();
 
-        const left_f = if (left_value.isDouble()) left_value.double() else null;
-        const left_i = if (left_value.isInteger()) left_value.integer() else null;
-        const right_f = if (right_value.isDouble()) right_value.double() else null;
-        const right_i = if (right_value.isInteger()) right_value.integer() else null;
-
-        if (left_f) |lf| {
-            if (right_f) |rf| {
-                self.push(.fromBoolean(lf < rf));
-            } else {
-                self.push(.fromBoolean(lf < @as(v.Double, @floatFromInt(right_i.?))));
-            }
-        } else {
-            if (right_f) |rf| {
-                self.push(.fromBoolean(@as(v.Double, @floatFromInt(left_i.?)) < rf));
-            } else {
-                self.push(.fromBoolean(left_i.? < right_i.?));
-            }
-        }
+        self.push(.fromBoolean(compareNumbers(left_value, right_value) == .lt));
 
         const next_full_instruction = self.readInstruction(frame);
         @call(
@@ -3843,6 +3921,25 @@ pub const VM = struct {
         );
     }
 
+    /// Adds two uint operands with u48 wrapping.
+    fn OP_ADD_U(self: *Self, frame: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
+        const right = self.pop().unsignedInteger();
+        const left = self.pop().unsignedInteger();
+        self.push(.fromUnsignedInteger(left +% right));
+        const next_full_instruction = self.readInstruction(frame);
+        @call(
+            dispatch_call_modifier,
+            dispatch,
+            .{
+                self,
+                frame,
+                next_full_instruction,
+                getCode(next_full_instruction),
+                getArg(next_full_instruction),
+            },
+        );
+    }
+
     fn OP_ADD_F(self: *Self, frame: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
         const right = self.pop().double();
         const left = self.pop().double();
@@ -3864,11 +3961,30 @@ pub const VM = struct {
     }
 
     fn OP_SUBTRACT_I(self: *Self, frame: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
-        const right = self.pop();
-        const left = self.pop();
+        const right = self.pop().integer();
+        const left = self.pop().integer();
 
-        self.push(.fromInteger(left.integer() -% right.integer()));
+        self.push(.fromInteger(left -% right));
 
+        const next_full_instruction = self.readInstruction(frame);
+        @call(
+            dispatch_call_modifier,
+            dispatch,
+            .{
+                self,
+                frame,
+                next_full_instruction,
+                getCode(next_full_instruction),
+                getArg(next_full_instruction),
+            },
+        );
+    }
+
+    /// Subtracts two uint operands with u48 wrapping.
+    fn OP_SUBTRACT_U(self: *Self, frame: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
+        const right = self.pop().unsignedInteger();
+        const left = self.pop().unsignedInteger();
+        self.push(.fromUnsignedInteger(left -% right));
         const next_full_instruction = self.readInstruction(frame);
         @call(
             dispatch_call_modifier,
@@ -3904,11 +4020,30 @@ pub const VM = struct {
     }
 
     fn OP_MULTIPLY_I(self: *Self, frame: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
-        const right = self.pop();
-        const left = self.pop();
+        const right = self.pop().integer();
+        const left = self.pop().integer();
 
-        self.push(.fromInteger(left.integer() *% right.integer()));
+        self.push(.fromInteger(left *% right));
 
+        const next_full_instruction = self.readInstruction(frame);
+        @call(
+            dispatch_call_modifier,
+            dispatch,
+            .{
+                self,
+                frame,
+                next_full_instruction,
+                getCode(next_full_instruction),
+                getArg(next_full_instruction),
+            },
+        );
+    }
+
+    /// Multiplies two uint operands with u48 wrapping.
+    fn OP_MULTIPLY_U(self: *Self, frame: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
+        const right = self.pop().unsignedInteger();
+        const left = self.pop().unsignedInteger();
+        self.push(.fromUnsignedInteger(left *% right));
         const next_full_instruction = self.readInstruction(frame);
         @call(
             dispatch_call_modifier,
@@ -3944,18 +4079,39 @@ pub const VM = struct {
     }
 
     fn OP_DIVIDE_I(self: *Self, frame: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
-        const right = self.pop();
-        const left = self.pop();
+        const right = self.pop().integer();
+        const left = self.pop().integer();
 
-        if (right.integer() == 0) {
+        if (right == 0) {
             self.reportRuntimeErrorWithCurrentStack("Division by zero.");
             return;
         }
 
-        self.push(
-            .fromInteger(@divTrunc(left.integer(), right.integer())),
-        );
+        self.push(.fromInteger(@divTrunc(left, right)));
 
+        const next_full_instruction = self.readInstruction(frame);
+        @call(
+            dispatch_call_modifier,
+            dispatch,
+            .{
+                self,
+                frame,
+                next_full_instruction,
+                getCode(next_full_instruction),
+                getArg(next_full_instruction),
+            },
+        );
+    }
+
+    /// Divides two uint operands, reporting division by zero.
+    fn OP_DIVIDE_U(self: *Self, frame: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
+        const right = self.pop().unsignedInteger();
+        const left = self.pop().unsignedInteger();
+        if (right == 0) {
+            self.reportRuntimeErrorWithCurrentStack("Division by zero.");
+            return;
+        }
+        self.push(.fromUnsignedInteger(left / right));
         const next_full_instruction = self.readInstruction(frame);
         @call(
             dispatch_call_modifier,
@@ -4000,20 +4156,39 @@ pub const VM = struct {
     }
 
     fn OP_MOD_I(self: *Self, frame: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
-        const right = self.pop();
-        const left = self.pop();
+        const right = self.pop().integer();
+        const left = self.pop().integer();
 
-        if (right.integer() == 0) {
+        if (right == 0) {
             self.reportRuntimeErrorWithCurrentStack("Division by zero.");
             return;
         }
 
-        self.push(
-            Value.fromInteger(
-                @mod(left.integer(), right.integer()),
-            ),
-        );
+        self.push(Value.fromInteger(@mod(left, right)));
 
+        const next_full_instruction = self.readInstruction(frame);
+        @call(
+            dispatch_call_modifier,
+            dispatch,
+            .{
+                self,
+                frame,
+                next_full_instruction,
+                getCode(next_full_instruction),
+                getArg(next_full_instruction),
+            },
+        );
+    }
+
+    /// Computes the remainder of two uint operands.
+    fn OP_MOD_U(self: *Self, frame: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
+        const right = self.pop().unsignedInteger();
+        const left = self.pop().unsignedInteger();
+        if (right == 0) {
+            self.reportRuntimeErrorWithCurrentStack("Division by zero.");
+            return;
+        }
+        self.push(Value.fromUnsignedInteger(left % right));
         const next_full_instruction = self.readInstruction(frame);
         @call(
             dispatch_call_modifier,
@@ -4077,6 +4252,25 @@ pub const VM = struct {
         );
     }
 
+    /// Combines two uint operands with bitwise AND.
+    fn OP_BAND_U(self: *Self, frame: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
+        const right = self.pop().unsignedInteger();
+        const left = self.pop().unsignedInteger();
+        self.push(.fromUnsignedInteger(left & right));
+        const next_full_instruction = self.readInstruction(frame);
+        @call(
+            dispatch_call_modifier,
+            dispatch,
+            .{
+                self,
+                frame,
+                next_full_instruction,
+                getCode(next_full_instruction),
+                getArg(next_full_instruction),
+            },
+        );
+    }
+
     fn OP_BOR(self: *Self, frame: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
         const right: Value = self.pop();
         const left: Value = self.pop();
@@ -4097,12 +4291,50 @@ pub const VM = struct {
         );
     }
 
+    /// Combines two uint operands with bitwise OR.
+    fn OP_BOR_U(self: *Self, frame: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
+        const right = self.pop().unsignedInteger();
+        const left = self.pop().unsignedInteger();
+        self.push(.fromUnsignedInteger(left | right));
+        const next_full_instruction = self.readInstruction(frame);
+        @call(
+            dispatch_call_modifier,
+            dispatch,
+            .{
+                self,
+                frame,
+                next_full_instruction,
+                getCode(next_full_instruction),
+                getArg(next_full_instruction),
+            },
+        );
+    }
+
     fn OP_XOR(self: *Self, frame: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
         const right: Value = self.pop();
         const left: Value = self.pop();
 
         self.push(.fromInteger(left.integer() ^ right.integer()));
 
+        const next_full_instruction = self.readInstruction(frame);
+        @call(
+            dispatch_call_modifier,
+            dispatch,
+            .{
+                self,
+                frame,
+                next_full_instruction,
+                getCode(next_full_instruction),
+                getArg(next_full_instruction),
+            },
+        );
+    }
+
+    /// Combines two uint operands with bitwise XOR.
+    fn OP_XOR_U(self: *Self, frame: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
+        const right = self.pop().unsignedInteger();
+        const left = self.pop().unsignedInteger();
+        self.push(.fromUnsignedInteger(left ^ right));
         const next_full_instruction = self.readInstruction(frame);
         @call(
             dispatch_call_modifier,
@@ -4149,6 +4381,25 @@ pub const VM = struct {
         );
     }
 
+    /// Shifts a uint operand left, yielding zero when the shift is at least 48 bits.
+    fn OP_SHL_U(self: *Self, frame: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
+        const right = self.pop().unsignedInteger();
+        const left = self.pop().unsignedInteger();
+        self.push(.fromUnsignedInteger(if (right >= 48) 0 else left << @intCast(right)));
+        const next_full_instruction = self.readInstruction(frame);
+        @call(
+            dispatch_call_modifier,
+            dispatch,
+            .{
+                self,
+                frame,
+                next_full_instruction,
+                getCode(next_full_instruction),
+                getArg(next_full_instruction),
+            },
+        );
+    }
+
     fn OP_SHR(self: *Self, frame: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
         const right = self.pop().integer();
         const left = self.pop().integer();
@@ -4166,6 +4417,26 @@ pub const VM = struct {
                 self.push(.fromInteger(left >> @as(u5, @truncate(@as(u64, @intCast(right))))));
             }
         }
+
+        const next_full_instruction = self.readInstruction(frame);
+        @call(
+            dispatch_call_modifier,
+            dispatch,
+            .{
+                self,
+                frame,
+                next_full_instruction,
+                getCode(next_full_instruction),
+                getArg(next_full_instruction),
+            },
+        );
+    }
+
+    /// Shifts a uint operand right logically, yielding zero for shifts of at least 48 bits.
+    fn OP_SHR_U(self: *Self, frame: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
+        const right = self.pop().unsignedInteger();
+        const left = self.pop().unsignedInteger();
+        self.push(.fromUnsignedInteger(if (right >= 48) 0 else left >> @intCast(right)));
 
         const next_full_instruction = self.readInstruction(frame);
         @call(

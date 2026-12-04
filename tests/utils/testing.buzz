@@ -2,7 +2,7 @@ namespace testing;
 
 import "buzz:std";
 
-final unexported = 42;
+final unexported: int = 42;
 
 fun hey(message: str) > int {
     std\print(message);

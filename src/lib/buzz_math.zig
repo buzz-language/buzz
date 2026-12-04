@@ -118,6 +118,24 @@ pub export fn minInt(ctx: *api.NativeCtx) callconv(.c) c_int {
     return 1;
 }
 
+pub export fn maxUInt(ctx: *api.NativeCtx) callconv(.c) c_int {
+    const a_f = ctx.vm.bz_peek(0).unsignedInteger();
+    const b_f = ctx.vm.bz_peek(1).unsignedInteger();
+
+    ctx.vm.bz_push(.fromUnsignedInteger(@max(a_f, b_f)));
+
+    return 1;
+}
+
+pub export fn minUInt(ctx: *api.NativeCtx) callconv(.c) c_int {
+    const a_f = ctx.vm.bz_peek(0).unsignedInteger();
+    const b_f = ctx.vm.bz_peek(1).unsignedInteger();
+
+    ctx.vm.bz_push(.fromUnsignedInteger(@min(a_f, b_f)));
+
+    return 1;
+}
+
 pub export fn bzsin(ctx: *api.NativeCtx) callconv(.c) c_int {
     const n = ctx.vm.bz_peek(0).double();
 
@@ -194,6 +212,8 @@ pub const library = api.BuzzApi(
         &.{ "minDouble", minDouble },
         &.{ "maxInt", maxInt },
         &.{ "minInt", minInt },
+        &.{ "maxUInt", maxUInt },
+        &.{ "minUInt", minUInt },
         &.{ "bzsin", bzsin },
         &.{ "bzsqrt", bzsqrt },
         &.{ "bztan", bztan },

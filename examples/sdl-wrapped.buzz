@@ -3,7 +3,9 @@ namespace sdl;
 import "buzz:std";
 import "buzz:ffi";
 
-zdef("SDL2", `
+zdef(
+    "SDL2",
+    `
     const SDL_Window = opaque{};
     const SDL_Renderer = opaque{};
     const SDL_Texture = opaque{};
@@ -51,155 +53,158 @@ zdef("SDL2", `
     fn SDL_SetRenderTarget(renderer: *SDL_Renderer, texture: ?*SDL_Texture) c_int;
     fn SDL_RenderCopy(renderer: *SDL_Renderer, texture: *SDL_Texture, srcrect: ?*const SDL_Rect, dstrect: ?*const SDL_Rect) c_int;
     fn SDL_GetTicks() u32;
-`);
+`
+);
 
 export enum<int> EventType {
-    FirstEvent               = 0,
-    Quit                     = 256,
-    AppTerminating           = 257,
-    AppLowMemory             = 258,
-    AppWillEnterBackground   = 259,
-    AppDidEnterBackground    = 260,
-    AppWillEnterForeground   = 261,
-    AppDidEnterForeground    = 262,
-    DisplayEvent             = 336,
-    WindowEvent              = 512,
-    SyswmEvent               = 513,
-    KeyDown                  = 768,
-    KeyUp                    = 769,
-    TextEditing              = 770,
-    TextInput                = 771,
-    KeymapChanged            = 772,
-    MouseMotion              = 1024,
-    MouseButtonDown          = 1025,
-    MouseButtonUp            = 1026,
-    MouseWheel               = 1027,
-    JoyAxisMotion            = 1536,
-    JoyBallMotion            = 1537,
-    JoyHatMotion             = 1538,
-    JoyButtonDown            = 1539,
-    JoyButtonUp              = 1540,
-    JoyDeviceAdded           = 1541,
-    JoyDeviceRemoved         = 1542,
-    ControllerAxisMotion     = 1616,
-    ControllerButtonDown     = 1617,
-    ControllerButtonUp       = 1618,
-    ControllerDeviceAdded    = 1619,
-    ControllerDeviceRemoved  = 1620,
+    FirstEvent = 0,
+    Quit = 256,
+    AppTerminating = 257,
+    AppLowMemory = 258,
+    AppWillEnterBackground = 259,
+    AppDidEnterBackground = 260,
+    AppWillEnterForeground = 261,
+    AppDidEnterForeground = 262,
+    DisplayEvent = 336,
+    WindowEvent = 512,
+    SyswmEvent = 513,
+    KeyDown = 768,
+    KeyUp = 769,
+    TextEditing = 770,
+    TextInput = 771,
+    KeymapChanged = 772,
+    MouseMotion = 1024,
+    MouseButtonDown = 1025,
+    MouseButtonUp = 1026,
+    MouseWheel = 1027,
+    JoyAxisMotion = 1536,
+    JoyBallMotion = 1537,
+    JoyHatMotion = 1538,
+    JoyButtonDown = 1539,
+    JoyButtonUp = 1540,
+    JoyDeviceAdded = 1541,
+    JoyDeviceRemoved = 1542,
+    ControllerAxisMotion = 1616,
+    ControllerButtonDown = 1617,
+    ControllerButtonUp = 1618,
+    ControllerDeviceAdded = 1619,
+    ControllerDeviceRemoved = 1620,
     ControllerDeviceRemapped = 1621,
-    FingerDown               = 1792,
-    FingerUp                 = 1793,
-    FingerMotion             = 1794,
-    DollarGesture            = 2048,
-    DollarRecord             = 2049,
-    MultiGesture             = 2050,
-    ClipboardUpdate          = 2304,
-    DropFile                 = 4096,
-    DropText                 = 4097,
-    DropBegin                = 4098,
-    DropComplete             = 4099,
-    AudioDeviceAdded         = 4352,
-    AudioDeviceRemoved       = 4353,
-    SensorUpdate             = 4608,
-    RenderTargetsReset       = 8192,
-    RenderDeviceReset        = 8193,
-    UserEvent                = 32768,
-    LastEvent                = 65535,
+    FingerDown = 1792,
+    FingerUp = 1793,
+    FingerMotion = 1794,
+    DollarGesture = 2048,
+    DollarRecord = 2049,
+    MultiGesture = 2050,
+    ClipboardUpdate = 2304,
+    DropFile = 4096,
+    DropText = 4097,
+    DropBegin = 4098,
+    DropComplete = 4099,
+    AudioDeviceAdded = 4352,
+    AudioDeviceRemoved = 4353,
+    SensorUpdate = 4608,
+    RenderTargetsReset = 8192,
+    RenderDeviceReset = 8193,
+    UserEvent = 32768,
+    LastEvent = 65535,
 }
 
 export enum<int> WindowFlag {
-    Fullscreen        = 1,
-    OpenGL            = 2,
-    Shown             = 4,
-    Hidden            = 8,
-    Borderless        = 16,
-    Resizable         = 32,
-    Minimized         = 64,
-    Maximized         = 128,
-    InputGrabbed      = 256,
-    InputFocus        = 512,
-    MouseFocus        = 1024,
+    Fullscreen = 1,
+    OpenGL = 2,
+    Shown = 4,
+    Hidden = 8,
+    Borderless = 16,
+    Resizable = 32,
+    Minimized = 64,
+    Maximized = 128,
+    InputGrabbed = 256,
+    InputFocus = 512,
+    MouseFocus = 1024,
     FullscreenDesktop = 4097,
-    Foreign           = 2048,
-    AllowHighDPI      = 8192,
-    MouseCapture      = 16384,
-    AlwaysOnTop       = 32768,
-    SkipTaskbar       = 65536,
-    Utility           = 131072,
-    Tooltip           = 262144,
-    PopupMenu         = 524288,
-    Vulkan            = 268435456,
+    Foreign = 2048,
+    AllowHighDPI = 8192,
+    MouseCapture = 16384,
+    AlwaysOnTop = 32768,
+    SkipTaskbar = 65536,
+    Utility = 131072,
+    Tooltip = 262144,
+    PopupMenu = 524288,
+    Vulkan = 268435456,
 }
 
 export enum<int> RendererFlag {
-    Software      = 1,
-    Accelerated   = 2,
-    PresentVsync  = 4,
+    Software = 1,
+    Accelerated = 2,
+    PresentVsync = 4,
     TargetTexture = 8,
 }
 
 export enum<int> Subsystem {
-    Timer          = 0x0001,
-    Audio          = 0x0010,
-    Video          = 0x0020,
-    Events         = 0x4000,
-    Joystick       = 0x0200,
-    Haptic         = 0x1000,
+    Timer = 0x0001,
+    Audio = 0x0010,
+    Video = 0x0020,
+    Events = 0x4000,
+    Joystick = 0x0200,
+    Haptic = 0x1000,
     Gamecontroller = 0x2000,
-    Sensor         = 0x8000,
+    Sensor = 0x8000,
 }
 
 // Those don't seem to fit in i32
+
+
 export enum<int> PixelFormat {
-    UNKNOWN      = 0,
-    INDEX1LSB    = 286261504,
-    INDEX1MSB    = 287310080,
-    INDEX4LSB    = 303039488,
-    INDEX4MSB    = 304088064,
-    INDEX8       = 318769153,
-    RGB332       = 336660481,
-    RGB444       = 353504258,
-    RGB555       = 353570562,
-    BGR555       = 357764866,
-    ARGB4444     = 355602434,
-    RGBA4444     = 356651010,
-    ABGR4444     = 359796738,
-    BGRA4444     = 360845314,
-    ARGB1555     = 355667970,
-    RGBA5551     = 356782082,
-    ABGR1555     = 359862274,
-    BGRA5551     = 360976386,
-    RGB565       = 353701890,
-    BGR565       = 357896194,
-    RGB24        = 386930691,
-    BGR24        = 390076419,
-    RGB888       = 370546692,
-    RGBX8888     = 371595268,
-    BGR888       = 374740996,
-    BGRX8888     = 375789572,
-    ARGB8888     = 372645892,
-    RGBA8888     = 373694468,
-    ABGR8888     = 376840196,
-    BGRA8888     = 377888772,
-    ARGB2101010  = 372711428,
-    RGBA32       = 376840196,
-    ARGB32       = 377888772,
-    BGRA32       = 372645892,
-    ABGR32       = 373694468,
-    YV12         = 842094169,
-    IYUV         = 1448433993,
-    YUY2         = 844715353,
-    UYVY         = 1498831189,
-    YVYU         = 1431918169,
-    NV12         = 842094158,
-    NV21         = 825382478,
+    UNKNOWN = 0,
+    INDEX1LSB = 286261504,
+    INDEX1MSB = 287310080,
+    INDEX4LSB = 303039488,
+    INDEX4MSB = 304088064,
+    INDEX8 = 318769153,
+    RGB332 = 336660481,
+    RGB444 = 353504258,
+    RGB555 = 353570562,
+    BGR555 = 357764866,
+    ARGB4444 = 355602434,
+    RGBA4444 = 356651010,
+    ABGR4444 = 359796738,
+    BGRA4444 = 360845314,
+    ARGB1555 = 355667970,
+    RGBA5551 = 356782082,
+    ABGR1555 = 359862274,
+    BGRA5551 = 360976386,
+    RGB565 = 353701890,
+    BGR565 = 357896194,
+    RGB24 = 386930691,
+    BGR24 = 390076419,
+    RGB888 = 370546692,
+    RGBX8888 = 371595268,
+    BGR888 = 374740996,
+    BGRX8888 = 375789572,
+    ARGB8888 = 372645892,
+    RGBA8888 = 373694468,
+    ABGR8888 = 376840196,
+    BGRA8888 = 377888772,
+    ARGB2101010 = 372711428,
+    RGBA32 = 376840196,
+    ARGB32 = 377888772,
+    BGRA32 = 372645892,
+    ABGR32 = 373694468,
+    YV12 = 842094169,
+    IYUV = 1448433993,
+    YUY2 = 844715353,
+    UYVY = 1498831189,
+    YVYU = 1431918169,
+    NV12 = 842094158,
+    NV21 = 825382478,
     EXTERNAL_OES = 542328143,
 }
 
 export enum<int> TextureAccess {
-    Static    = 0,
+    Static = 0,
     Streaming = 1,
-    Target    = 2,
+    Target = 2,
 }
 
 export object SDLError {
@@ -210,7 +215,7 @@ export object SDL {
     event: SDL_Event,
 
     static fun init(subsystems: [Subsystem]) > SDL !> SDLError {
-        var flags = 0;
+        var flags: int = 0;
         foreach (subsystem in subsystems) {
             flags = flags | subsystem.value;
         }
@@ -224,7 +229,7 @@ export object SDL {
         return SDL{
             event = SDL_Event{
                 @"type" = 0.0,
-                // Would be useful to define default values in zig and get them back in buzz
+                    // Would be useful to define default values in zig and get them back in buzz
                 pad01 = 0,
                 pad02 = 0,
                 pad03 = 0,
@@ -264,7 +269,7 @@ export object SDL {
 }
 
 export object Texture {
-    texture: SDL_Texture ,
+    texture: SDL_Texture,
 
     fun collect() > void {
         SDL_DestroyTexture(this.texture);
@@ -282,7 +287,7 @@ export object Color {
     red: int,
     green: int,
     blue: int,
-    alpha: int= 0xff,
+    alpha: int = 0xff,
 }
 
 export object Renderer {
@@ -363,7 +368,8 @@ export object Renderer {
     fun drawPoint(x: int, y: int) > void !> SDLError {
         final result = SDL_RenderDrawPoint(
             this.renderer,
-            x, y,
+            x,
+            y,
         );
 
         if (result != 0) {
@@ -373,26 +379,26 @@ export object Renderer {
         }
     }
 
-    fun renderCopy(texture: Texture, srcRect: Rect? = null, dstRect: Rect? = null) > void !> SDLError {
+    fun renderCopy(
+        texture: Texture,
+        srcRect: Rect? = null,
+        dstRect: Rect? = null
+    ) > void !> SDLError {
         final result = SDL_RenderCopy(
             this.renderer,
             texture: texture.texture,
-            srcrect: if (srcRect -> rect)
-                    SDL_Rect{
-                        x = rect.x,
-                        y = rect.y,
-                        w = rect.width,
-                        h = rect.height,
-                    }
-                else null,
-            dstrect: if (dstRect -> rect)
-                    SDL_Rect{
-                        x = rect.x,
-                        y = rect.y,
-                        w = rect.width,
-                        h = rect.height,
-                    }
-                else null,
+            srcrect: if (srcRect -> rect) SDL_Rect{
+                x = rect.x,
+                y = rect.y,
+                w = rect.width,
+                h = rect.height,
+            } else null,
+            dstrect: if (dstRect -> rect) SDL_Rect{
+                x = rect.x,
+                y = rect.y,
+                w = rect.width,
+                h = rect.height,
+            } else null,
         );
 
         if (result != 0) {
@@ -416,13 +422,13 @@ export object Window {
 
     static fun init(
         name: str,
-        x: int= 0x2FFF0000,
-        y: int= 0x2FFF0000,
+        x: int = 0x2FFF0000,
+        y: int = 0x2FFF0000,
         width: int,
         height: int,
         flags: [WindowFlag]
     ) > Window !> SDLError {
-        var windowFlags = 0;
+        var windowFlags: int = 0;
         foreach (flag in flags) {
             windowFlags = windowFlags | flag.value;
         }
@@ -447,11 +453,8 @@ export object Window {
         };
     }
 
-    fun createRenderer(
-        index: int,
-        flags: [RendererFlag]
-    ) > Renderer !> SDLError {
-        var rendererFlags = 0;
+    fun createRenderer(index: int, flags: [RendererFlag]) > Renderer !> SDLError {
+        var rendererFlags: int = 0;
         foreach (flag in flags) {
             rendererFlags = rendererFlags | flag.value;
         }
@@ -463,9 +466,7 @@ export object Window {
         );
 
         if (renderer -> unwrapped) {
-            return Renderer{
-                renderer = unwrapped
-            };
+            return Renderer{ renderer = unwrapped };
         }
 
         throw SDLError{

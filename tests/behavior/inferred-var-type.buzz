@@ -9,7 +9,7 @@ final float = 42.42;
 
 test "Inferring variable declaration type" {
     std\assert(
-        integer is int,
+        integer is uint,
         message: "Could infer global variable declaration type"
     );
     std\assert(

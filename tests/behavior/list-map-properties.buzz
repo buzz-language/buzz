@@ -2,12 +2,12 @@ import "buzz:std";
 
 object Hey {
     ages: [int],
-    names: {int: str},
+    names: {uint: str},
 }
 
 object MutableHey {
     ages: mut [int],
-    names: mut {int: str},
+    names: mut {uint: str},
 }
 
 test "List and Map as Object properties" {

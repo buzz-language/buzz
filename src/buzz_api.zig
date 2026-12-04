@@ -431,6 +431,10 @@ export fn bz_intType(vm: *VM) callconv(.c) v.Value {
     return vm.gc.type_registry.int_type.toValue();
 }
 
+export fn bz_uintType(vm: *VM) callconv(.c) v.Value {
+    return vm.gc.type_registry.uint_type.toValue();
+}
+
 export fn bz_listType(vm: *VM, item_type: v.Value, mutable: bool) callconv(.c) v.Value {
     return (vm.gc.type_registry.getTypeDef(
         .{
@@ -1039,6 +1043,8 @@ export fn bz_rangeContains(range_value: v.Value, value: v.Value) callconv(.c) v.
     const range = o.ObjRange.cast(range_value.obj()).?;
     const number = if (value.isInteger())
         @as(v.Double, @floatFromInt(value.integer()))
+    else if (value.isUnsignedInteger())
+        @as(v.Double, @floatFromInt(value.unsignedInteger()))
     else
         value.double();
     const low: v.Double = @floatFromInt(range.low);
