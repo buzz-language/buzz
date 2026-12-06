@@ -2,7 +2,7 @@ namespace examples\fizzbuzz;
 
 import "buzz:std";
 
-fun fizzBuzz(n: int) > str {
+fun fizzBuzz(n: uint) > str {
     final fizz = n % 3 == 0;
     final buzz = n % 5 == 0;
 
@@ -18,9 +18,9 @@ fun fizzBuzz(n: int) > str {
 }
 
 fun main(args: [str]) > void {
-    final limit = std\parseInt(args[?0] ?? "10") ?? 10;
+    final limit = std\parseUInt(args[?0] ?? "10") ?? 10;
 
-    foreach (n in 0..limit) {
+    for (n: uint = 0; n < limit; n = n + 1) {
         std\print("{n}: {fizzBuzz(n)}");
     }
 }

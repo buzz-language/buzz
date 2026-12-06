@@ -1,4 +1,4 @@
-// got type `int`, expected `void`
+// got type `uint`, expected `void`
 namespace yield_without_annotation;
 
 /// Function that yields without declaring a yield type.

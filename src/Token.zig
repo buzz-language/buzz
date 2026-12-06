@@ -7,6 +7,7 @@ const Self = @This();
 pub const LiteralTag = enum {
     String,
     Double,
+    UnsignedInteger,
     Integer,
     None,
 };
@@ -14,6 +15,7 @@ pub const LiteralTag = enum {
 pub const Literal = union(LiteralTag) {
     String: []const u8,
     Double: v.Double,
+    UnsignedInteger: v.UnsignedInteger,
     Integer: v.Integer,
     None: void,
 };
@@ -90,7 +92,6 @@ pub fn getLines(self: Self, allocator: mem.Allocator, before: usize, after: usiz
     return try lines.toOwnedSlice(allocator);
 }
 
-// WARNING: don't reorder without reordering `rules` in parser.zig
 pub const Tag = enum {
     LeftBracket, // [
     RightBracket, // ]
@@ -128,6 +129,7 @@ pub const Tag = enum {
     Str, // str
     Ud, // ud
     Int, // int
+    UInt, // uint,
     Double, // double
     Type, // type
     Bool, // bool
@@ -154,6 +156,7 @@ pub const Tag = enum {
     In, // in
     Is, // is
     IntegerValue, // 123
+    UnsignedIntegerValue, // 123
     DoubleValue, // 123.2
     String, // "hello"
     Identifier, // anIdentifier
@@ -279,6 +282,7 @@ pub const keywords = std.StaticStringMap(Tag).initComptime(
         .{ "type", .Type },
         .{ "typeof", .TypeOf },
         .{ "ud", .Ud },
+        .{ "uint", .UInt },
         .{ "until", .Until },
         .{ "var", .Var },
         .{ "void", .Void },

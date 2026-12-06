@@ -24,6 +24,9 @@ export object Boxed {
     /// When wrapped data is a int
     fun integer() => this.data as? int;
 
+    /// When wrapped data is an unsigned integer
+    fun unsignedInteger() => this.data as? uint;
+
     /// When wrapped data is a double
     fun float() => this.data as? double;
 
@@ -64,7 +67,15 @@ export object Boxed {
     fun booleanValue() > bool => this.boolean() ?? false;
 
     /// @return wrapped data number value or `0` if not an integer
-    fun integerValue() > int => this.integer() ?? 0;
+    fun integerValue() > int {
+        if (this.integer() -> value) {
+            return value;
+        }
+        return 0;
+    }
+
+    /// @return wrapped data unsigned integer value or `0` if not an unsigned integer
+    fun unsignedIntegerValue() > uint => this.unsignedInteger() ?? 0;
 
     /// @return wrapped data number value or `0` if not a double
     fun floatValue() > double => this.float() ?? 0.0;
@@ -88,7 +99,7 @@ export object Boxed {
                 return this;
             }
         } else if (this.list() -> list) {
-            if (path[0] as? int -> idx) {
+            if (path[0] as? uint -> idx) {
                 if (path.len() > 1) {
                     return (list[?idx] ?? Boxed{}).q(path.sub(1));
                 } else if (path.len() > 0) {
@@ -131,7 +142,7 @@ object JsonParser {
     // TODO: comform to https://datatracker.ietf.org/doc/html/rfc8259
 
     source: str,
-    offset: int = 0,
+    offset: uint = 0,
 
     mut fun advance() > str? {
         if (this.offset >= this.source.len()) {
@@ -345,6 +356,8 @@ export fun jsonEncode(data: Boxed) > str !> CircularReference, NotSerializable {
     } else if (data.boolean() -> boolean) {
         return "{boolean}";
     } else if (data.integer() -> integer) {
+        return "{integer}";
+    } else if (data.unsignedInteger() -> integer) {
         return "{integer}";
     } else if (data.float() -> float) {
         return "{float}";

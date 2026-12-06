@@ -310,7 +310,7 @@ export object SQLite {
         filename: str,
         flags: [OpenFlag]
     ) > Database !> SQLiteError, errors\ReadWriteError {
-        var cFlags = 0;
+        var cFlags: int = 0;
         foreach (flag in flags) {
             cFlags = cFlags | flag.value;
         }
@@ -364,6 +364,6 @@ test "Testing sqlite" {
         Query{}.select([ "rowid", "name" ]).@"from"("test").prepare(database);
 
     foreach (row in &select.execute()) {
-        std\print("{row?[0].integerValue()}: {row?[1].stringValue()}");
+        std\print("{row[0].integerValue()}: {row[1].stringValue()}");
     }
 }

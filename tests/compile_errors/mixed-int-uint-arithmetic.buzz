@@ -1,0 +1,6 @@
+// Type mismatch: got type `uint`, expected `int`
+test "arithmetic between int and uint is rejected" {
+    final signed: int = 1;
+    final unsigned: uint = 2;
+    _ = signed + unsigned;
+}

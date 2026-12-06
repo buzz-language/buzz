@@ -5,7 +5,7 @@ import "buzz:errors";
 /// @private
 extern fun FileOpen(
     filename: str,
-    mode: int
+    mode: uint
 ) > ud !> errors\FileSystemError, errors\UnexpectedError;
 
 /// @private
@@ -14,20 +14,20 @@ extern fun FileClose(file: ud) > void;
 /// @private
 extern fun FileReadAll(
     file: ud,
-    maxSize: int?
+    maxSize: uint?
 ) > str !> errors\ReadWriteError, errors\FileSystemError, errors\UnexpectedError;
 
 /// @private
 extern fun FileReadLine(
     file: ud,
-    maxSize: int?
+    maxSize: uint?
 ) > str?
     !> errors\ReadWriteError, errors\FileSystemError, errors\UnexpectedError;
 
 /// @private
 extern fun FileRead(
     file: ud,
-    n: int
+    n: uint
 ) > str?
     !>
     errors\ReadWriteError,
@@ -60,17 +60,17 @@ extern fun FileGetPoller(file: ud) > ud;
 /// @private
 extern fun PollerPoll(
     poller: ud,
-    timeout: int?
+    timeout: uint?
 ) > str? !> errors\FileSystemError, errors\UnexpectedError;
 
 /// @private
 extern fun PollerDeinit(poller: ud) > void;
 
 /// File mode with which you can open a file
-export enum FileMode {
-    read,
-    write,
-    update,
+export enum<uint> FileMode {
+    read = 0,
+    write = 1,
+    update = 2,
 }
 
 /// Object to manipulate an opened file
@@ -108,7 +108,7 @@ export object File {
     /// Reads file until `EOF`
     /// @return Read data
     mut fun readAll(
-        maxSize: int?
+        maxSize: uint?
     ) !> errors\ReadWriteError, errors\FileSystemError, errors\UnexpectedError => FileReadAll(
         this.file,
         maxSize
@@ -117,7 +117,7 @@ export object File {
     /// Reads next line, returns null if nothing to read
     /// @return Read data
     mut fun readLine(
-        maxSize: int?
+        maxSize: uint?
     ) !> errors\ReadWriteError, errors\FileSystemError, errors\UnexpectedError => FileReadLine(
         this.file,
         maxSize
@@ -127,7 +127,7 @@ export object File {
     /// @param n how many bytes to read
     /// @return Read data
     mut fun read(
-        n: int
+        n: uint
     ) !>
         errors\ReadWriteError,
         errors\FileSystemError,
@@ -163,7 +163,7 @@ export object FilePoller {
     /// @param timeout Maximum time to block, or null to block indefinitely
     /// @returns The string read if any, `null` otherwise
     fun poll(
-        timeout: int?
+        timeout: uint?
     ) > str? !> errors\FileSystemError, errors\UnexpectedError {
         return PollerPoll(this.poller, timeout);
     }

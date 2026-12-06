@@ -48,6 +48,12 @@ export extern fun maxInt(a: int, b: int) > int;
 /// @return min of a and b
 export extern fun minInt(a: int, b: int) > int;
 
+/// @return max of a and b
+export extern fun maxUInt(a: uint, b: uint) > int;
+
+/// @return min of a and b
+export extern fun minUInt(a: uint, b: uint) > int;
+
 /// Convert degree to radian
 export fun rad(n: double) > double {
     return n * pi / 180.0;

@@ -332,7 +332,7 @@ pub fn intersect(ctx: *o.NativeCtx) callconv(.c) c_int {
 pub fn size(ctx: *o.NativeCtx) callconv(.c) c_int {
     const self = o.ObjMap.cast(ctx.vm.peek(0).obj()).?;
 
-    ctx.vm.push(v.Value.fromInteger(@intCast(self.map.count())));
+    ctx.vm.push(.fromUnsignedInteger(@intCast(self.map.count())));
 
     return 1;
 }

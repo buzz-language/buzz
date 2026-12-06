@@ -9,6 +9,7 @@
 
 typedef double Double;
 typedef int64_t Integer;
+typedef uint64_t UnsignedInteger;
 
 typedef struct VM VM;
 typedef struct Init Init;
@@ -26,10 +27,11 @@ struct Value {
 /* Internal runtime-only tagged immediates may exist without being surfaced here. */
 #define BZ_TAG_BOOLEAN UINT64_C(0)
 #define BZ_TAG_INTEGER UINT64_C(1)
-#define BZ_TAG_NULL UINT64_C(2)
-#define BZ_TAG_VOID UINT64_C(3)
-#define BZ_TAG_OBJ UINT64_C(4)
-#define BZ_TAG_ERROR UINT64_C(5)
+#define BZ_TAG_UNSIGNED_INTEGER UINT64_C(2)
+#define BZ_TAG_NULL UINT64_C(3)
+#define BZ_TAG_VOID UINT64_C(4)
+#define BZ_TAG_OBJ UINT64_C(5)
+#define BZ_TAG_ERROR UINT64_C(6)
 
 #define BZ_SIGN_MASK UINT64_C(0x8000000000000000)
 #define BZ_TAGGED_VALUE_MASK UINT64_C(0x7ffc000000000000)
@@ -39,12 +41,13 @@ struct Value {
 #define BZ_FALSE_MASK BZ_BOOLEAN_MASK
 #define BZ_TRUE_BIT_MASK UINT64_C(1)
 #define BZ_TRUE_MASK (BZ_BOOLEAN_MASK | BZ_TRUE_BIT_MASK)
-#define BZ_INTEGER_MASK (BZ_TAGGED_VALUE_MASK | (BZ_TAG_INTEGER << 49))
+#define BZ_INTEGER_MASK (BZ_TAGGED_VALUE_MASK | (BZ_TAG_INTEGER << 48))
+#define BZ_UNSIGNED_INTEGER_MASK (BZ_TAGGED_VALUE_MASK | (BZ_TAG_UNSIGNED_INTEGER << 48))
 #define BZ_NULL_MASK (BZ_TAGGED_VALUE_MASK | (BZ_TAG_NULL << 32))
 #define BZ_VOID_MASK (BZ_TAGGED_VALUE_MASK | (BZ_TAG_VOID << 32))
 #define BZ_ERROR_MASK (BZ_TAGGED_VALUE_MASK | (BZ_TAG_ERROR << 32))
 #define BZ_TAG_MASK UINT64_C(7)
-#define BZ_TAGGED_PRIMITIVE_MASK (BZ_TAGGED_VALUE_MASK | (BZ_TAG_MASK << 32) | BZ_INTEGER_MASK)
+#define BZ_TAGGED_PRIMITIVE_MASK (BZ_TAGGED_VALUE_MASK | (BZ_TAG_MASK << 32) | BZ_INTEGER_MASK | BZ_UNSIGNED_INTEGER_MASK)
 #define BZ_INTEGER_PAYLOAD_MASK UINT64_C(0x0000ffffffffffff)
 #define BZ_INTEGER_SIGN_BIT UINT64_C(0x0000800000000000)
 
@@ -81,6 +84,10 @@ static inline Value bz_valueFromInteger(Integer val) {
     return bz_valueFromRaw(BZ_INTEGER_MASK | (((uint64_t)val) & BZ_INTEGER_PAYLOAD_MASK));
 }
 
+static inline Value bz_valueFromUnsignedInteger(UnsignedInteger val) {
+    return bz_valueFromRaw(BZ_UNSIGNED_INTEGER_MASK | (val & BZ_INTEGER_PAYLOAD_MASK));
+}
+
 static inline Value bz_valueFromDouble(Double val) {
     Value value;
     memcpy(&value.val, &val, sizeof(value.val));
@@ -103,12 +110,16 @@ static inline bool bz_valueIsInteger(Value self) {
     return (self.val & (BZ_TAGGED_UPPER_VALUE_MASK | BZ_SIGN_MASK)) == BZ_INTEGER_MASK;
 }
 
+static inline bool bz_valueIsUnsignedInteger(Value self) {
+    return (self.val & (BZ_TAGGED_UPPER_VALUE_MASK | BZ_SIGN_MASK)) == BZ_UNSIGNED_INTEGER_MASK;
+}
+
 static inline bool bz_valueIsFloat(Value self) {
     return (self.val & BZ_TAGGED_VALUE_MASK) != BZ_TAGGED_VALUE_MASK;
 }
 
 static inline bool bz_valueIsNumber(Value self) {
-    return bz_valueIsFloat(self) || bz_valueIsInteger(self);
+    return bz_valueIsFloat(self) || bz_valueIsInteger(self) || bz_valueIsUnsignedInteger(self);
 }
 
 static inline bool bz_valueIsObj(Value self) {
@@ -137,6 +148,10 @@ static inline Integer bz_valueInteger(Value self) {
         return -((Integer)((~payload + UINT64_C(1)) & BZ_INTEGER_PAYLOAD_MASK));
     }
     return (Integer)payload;
+}
+
+static inline UnsignedInteger bz_valueUnsignedInteger(Value self) {
+    return (UnsignedInteger)(self.val & BZ_INTEGER_PAYLOAD_MASK);
 }
 
 static inline Double bz_valueDouble(Value self) {
@@ -250,6 +265,7 @@ void bz_dumpStack(VM *vm);
 ZigType *bz_zigType(VM *vm, const uint8_t *ztype, size_t len, Value *expected_type);
 Value bz_stringType(VM *vm);
 Value bz_intType(VM *vm);
+Value bz_uintType(VM *vm);
 Value bz_mapType(VM *vm, Value key_type, Value value_type, bool mutable_type);
 Value bz_listType(VM *vm, Value item_type, bool mutable_type);
 Value bz_getStringProperty(VM *vm, Value string, size_t method_idx);

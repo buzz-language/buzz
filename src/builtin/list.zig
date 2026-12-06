@@ -24,13 +24,13 @@ pub fn append(ctx: *o.NativeCtx) callconv(.c) c_int {
 pub fn insert(ctx: *o.NativeCtx) callconv(.c) c_int {
     const list_value = ctx.vm.peek(2);
     const list = o.ObjList.cast(list_value.obj()).?;
-    var index = ctx.vm.peek(1).integer();
+    var index = ctx.vm.peek(1).unsignedInteger();
     const value = ctx.vm.peek(0);
 
-    if (index < 0 or list.items.items.len == 0) {
+    if (list.items.items.len == 0) {
         index = 0;
     } else if (index >= list.items.items.len) {
-        index = @as(v.Integer, @intCast(list.items.items.len)) - 1;
+        index = @as(v.UnsignedInteger, @intCast(list.items.items.len)) - 1;
     }
 
     list.rawInsert(
@@ -50,7 +50,7 @@ pub fn insert(ctx: *o.NativeCtx) callconv(.c) c_int {
 pub fn len(ctx: *o.NativeCtx) callconv(.c) c_int {
     const list = o.ObjList.cast(ctx.vm.peek(0).obj()).?;
 
-    ctx.vm.push(v.Value.fromInteger(@as(v.Integer, @intCast(list.items.items.len))));
+    ctx.vm.push(.fromUnsignedInteger(@intCast(list.items.items.len)));
 
     return 1;
 }
@@ -93,10 +93,10 @@ pub fn pop(ctx: *o.NativeCtx) callconv(.c) c_int {
 
 pub fn remove(ctx: *o.NativeCtx) callconv(.c) c_int {
     const list = o.ObjList.cast(ctx.vm.peek(1).obj()).?;
-    const list_index = ctx.vm.peek(0).integer();
+    const list_index = ctx.vm.peek(0).unsignedInteger();
 
     if (list_index < 0 or list_index >= list.items.items.len) {
-        ctx.vm.push(v.Value.Null);
+        ctx.vm.push(.Null);
 
         return 1;
     }
@@ -260,11 +260,11 @@ pub fn sub(ctx: *o.NativeCtx) callconv(.c) c_int {
     const start = @min(
         @max(
             0,
-            ctx.vm.peek(1).integer(),
+            ctx.vm.peek(1).unsignedInteger(),
         ),
         self.items.items.len - 1,
     );
-    const upto = if (ctx.vm.peek(0).integerOrNull()) |u|
+    const upto = if (ctx.vm.peek(0).unsignedIntegerOrNull()) |u|
         @max(0, u)
     else
         null;
@@ -289,7 +289,7 @@ pub fn sub(ctx: *o.NativeCtx) callconv(.c) c_int {
                 ctx.vm.panic("Out of memory");
                 unreachable;
             },
-            .items = std.ArrayList(v.Value).empty,
+            .items = .empty,
         },
     ) catch {
         ctx.vm.panic("Out of memory");
@@ -311,7 +311,7 @@ pub fn forEach(ctx: *o.NativeCtx) callconv(.c) c_int {
     const closure = ctx.vm.peek(0);
 
     for (list.items.items, 0..) |item, index| {
-        const index_value = v.Value.fromInteger(@as(v.Integer, @intCast(index)));
+        const index_value = v.Value.fromUnsignedInteger(@intCast(index));
 
         var args = [_]*const v.Value{ &index_value, &item };
 
@@ -335,7 +335,7 @@ pub fn reduce(ctx: *o.NativeCtx) callconv(.c) c_int {
     var accumulator = ctx.vm.peek(0);
 
     for (list.items.items, 0..) |item, index| {
-        const index_value = v.Value.fromInteger(@as(v.Integer, @intCast(index)));
+        const index_value = v.Value.fromUnsignedInteger(@intCast(index));
 
         var args = [_]*const v.Value{
             &index_value,
@@ -379,7 +379,7 @@ pub fn filter(ctx: *o.NativeCtx) callconv(.c) c_int {
     };
 
     for (list.items.items, 0..) |item, index| {
-        const index_value = v.Value.fromInteger(@as(v.Integer, @intCast(index)));
+        const index_value = v.Value.fromUnsignedInteger(@intCast(index));
         var args = [_]*const v.Value{ &index_value, &item };
 
         if (!buzz_api.bz_call(
@@ -441,7 +441,7 @@ pub fn map(ctx: *o.NativeCtx) callconv(.c) c_int {
     };
 
     for (list.items.items, 0..) |item, index| {
-        const index_value = v.Value.fromInteger(@as(v.Integer, @intCast(index)));
+        const index_value = v.Value.fromUnsignedInteger(@intCast(index));
         var args = [_]*const v.Value{ &index_value, &item };
 
         if (!buzz_api.bz_call(

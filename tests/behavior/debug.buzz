@@ -31,7 +31,7 @@ object MyObject {
 }
 
 test "dump" {
-    final list = [ 1, 2, 3, 4 ];
+    final list: [int] = [ 1, 2, 3, 4 ];
     final map = {
         "one": 1,
         "two": 2,

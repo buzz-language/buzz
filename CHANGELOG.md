@@ -1,3 +1,12 @@
+# Unreleased
+
+## Added
+- new `uint` type backed by a u48 (https://github.com/buzz-language/buzz/issues/324)
+- new `uint` related std lib functions: `math\maxUInt`, `math\minUInt`, `std\parseUint`, `std\toUint`
+
+## Changed
+- Too many std and builtin functions to name here now require `uint` instead of `int`
+
 # 0.6.0 10-01-2026
 
 This release brings a lot of useful tools to write buzz code (LSP, formatter and

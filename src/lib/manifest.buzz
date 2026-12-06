@@ -41,7 +41,7 @@ export object Source {
     /// Optional git ref, tag, or commit to fetch.
     ref: str?,
     /// Optional semantic version constraint used to resolve a git tag.
-    version: obj{ :VersionConstraint, :int, :int, :int }?,
+    version: obj{ :VersionConstraint, :uint, :uint, :uint }?,
 }
 
 /// Package manifest describing a buzz package and its dependencies.
@@ -49,7 +49,7 @@ export object Manifest {
     /// Package name used by package imports.
     name: str,
     /// Package semantic version.
-    version: obj{ :int, :int, :int },
+    version: obj{ :uint, :uint, :uint },
     /// Source location of this package.
     source: Source,
     /// Runtime dependencies by package name.
