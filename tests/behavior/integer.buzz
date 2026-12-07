@@ -91,3 +91,10 @@ test "unsigned integer operators" {
     compound >>= 1;
     std\assert(compound == 9, message: "unsigned >>=");
 }
+
+test "unsigned bitwise expressions can be chained" {
+    final v = .{ 0, 7, 0 };
+    final version = v.0 | v.1 >> 8 | v.2 >> 16;
+
+    std\assert(version is uint, message: "chained unsigned operations stay uint");
+}

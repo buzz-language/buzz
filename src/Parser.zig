@@ -7613,7 +7613,7 @@ fn binary(self: *Self, _: bool, left: Ast.Node.Index) Error!Ast.Node.Index {
                 .Ampersand,
                 .Bor,
                 .Xor,
-                => self.gc.type_registry.int_type,
+                => left_type_def orelse right_type_def,
 
                 else => unreachable,
             },
