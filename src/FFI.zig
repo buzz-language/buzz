@@ -21,17 +21,17 @@ pub const Error = error{
 
 const basic_types = std.StaticStringMap(o.ObjTypeDef).initComptime(
     .{
-        .{ "u8", o.ObjTypeDef{ .def_type = .Integer } },
+        .{ "u8", o.ObjTypeDef{ .def_type = .UnsignedInteger } },
         .{ "i8", o.ObjTypeDef{ .def_type = .Integer } },
-        .{ "u16", o.ObjTypeDef{ .def_type = .Integer } },
+        .{ "u16", o.ObjTypeDef{ .def_type = .UnsignedInteger } },
         .{ "i16", o.ObjTypeDef{ .def_type = .Integer } },
         .{ "i32", o.ObjTypeDef{ .def_type = .Integer } },
 
         // Could it be > 32bits one some systems?
         .{ "c_int", o.ObjTypeDef{ .def_type = .Integer } },
 
-        .{ "c_uint", o.ObjTypeDef{ .def_type = .Double } },
-        .{ "u32", o.ObjTypeDef{ .def_type = .Double } },
+        .{ "c_uint", o.ObjTypeDef{ .def_type = .UnsignedInteger } },
+        .{ "u32", o.ObjTypeDef{ .def_type = .UnsignedInteger } },
         .{ "i64", o.ObjTypeDef{ .def_type = .Double } },
         .{ "f32", o.ObjTypeDef{ .def_type = .Double } },
         .{ "f64", o.ObjTypeDef{ .def_type = .Double } },
@@ -150,7 +150,7 @@ const zig_basic_types = std.StaticStringMap(ZigType).initComptime(
             "usize",
             ZigType{
                 .Int = .{
-                    .signedness = .signed,
+                    .signedness = .unsigned,
                     .bits = @bitSizeOf(usize),
                 },
             },
