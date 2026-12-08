@@ -639,14 +639,11 @@ fn structContainer(self: *Self, name: []const u8, container: Ast.full.ContainerD
 
             // Round up the end of the previous field to a multiple of the next field's alignment
             if (next_field) |next| {
-                const next_field_align = next.zig_type.alignment();
-                const current_field_size = member_zdef.zig_type.size();
-
-                const div = @as(f64, @floatFromInt(current_field_size)) / @as(f64, @floatFromInt(next_field_align));
-                const fpart = std.math.modf(div).fpart;
-                const padding = @as(usize, @intFromFloat(fpart * @as(f64, @floatFromInt(next_field_align))));
-
-                offset += padding;
+                const next_field_align: usize = next.zig_type.alignment();
+                const remainder = offset % next_field_align;
+                if (remainder != 0) {
+                    offset += next_field_align - remainder;
+                }
             }
         }
     }

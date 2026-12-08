@@ -36,6 +36,7 @@ pub const Type = union(enum) {
             .Int => self.Int.bits / 8,
             .Double => self.Double.bits / 8,
             .Pointer => 8,
+            .Optional => self.Optional.child.size(),
             .Struct => str: {
                 const struct_type = self.Struct;
                 var struct_size: usize = 0;
@@ -55,20 +56,17 @@ pub const Type = union(enum) {
                     struct_size += field.type.size();
 
                     if (next_field) |next| {
-                        const next_field_align = next.alignment;
-                        const current_field_size = field.type.size();
-
-                        const div = @as(f64, @floatFromInt(current_field_size)) / @as(f64, @floatFromInt(next_field_align));
-                        const fpart = std.math.modf(div).fpart;
-                        const padding = @as(usize, @intFromFloat(fpart * @as(f64, @floatFromInt(next_field_align))));
-
-                        struct_size += padding;
+                        const next_field_align: usize = next.alignment;
+                        const remainder = struct_size % next_field_align;
+                        if (remainder != 0) {
+                            struct_size += next_field_align - remainder;
+                        }
                     } else {
-                        const div = @as(f64, @floatFromInt(struct_size)) / @as(f64, @floatFromInt(struct_align));
-                        const fpart = std.math.modf(div).fpart;
-                        const padding = @as(usize, @intFromFloat(fpart * @as(f64, @floatFromInt(struct_align))));
-
-                        struct_size += padding;
+                        const struct_alignment: usize = struct_align;
+                        const remainder = struct_size % struct_alignment;
+                        if (remainder != 0) {
+                            struct_size += struct_alignment - remainder;
+                        }
                     }
                 }
 
@@ -92,6 +90,7 @@ pub const Type = union(enum) {
             .Bool => 1,
             .Int => @as(u16, @intCast(self.Int.bits)) / 8,
             .Double => @as(u16, @intCast(self.Double.bits)) / 8,
+            .Optional => self.Optional.child.alignment(),
             .Struct => str: {
                 const struct_type = self.Struct;
                 var max_align: u16 = 0;

@@ -33,6 +33,128 @@ pub const Data = extern struct {
     value: f64,
 };
 
+/// C-compatible RGB color used to verify nested FFI pointer fields.
+pub const ColorRGB = extern struct {
+    /// Red channel.
+    r: u8,
+    /// Green channel.
+    g: u8,
+    /// Blue channel.
+    b: u8,
+};
+
+/// C-compatible print parameters with pointers following four integers.
+pub const PrintParamsRGB = extern struct {
+    /// Horizontal position.
+    x: c_int,
+    /// Vertical position.
+    y: c_int,
+    /// Print area width.
+    width: c_int,
+    /// Print area height.
+    height: c_int,
+    /// Foreground color pointer.
+    fg: ?*const ColorRGB,
+    /// Background color pointer.
+    bg: ?*const ColorRGB,
+    /// Print flags.
+    flag: c_int,
+    /// Print alignment.
+    alignment: c_int,
+};
+
+/// Checks the expected C ABI layout and reads fields after the aligned pointers.
+export fn validate_print_params_rgb(params: *PrintParamsRGB) callconv(.c) c_int {
+    if (@sizeOf(PrintParamsRGB) != 40 or
+        @offsetOf(PrintParamsRGB, "fg") != 16 or
+        @offsetOf(PrintParamsRGB, "bg") != 24 or
+        @offsetOf(PrintParamsRGB, "flag") != 32 or
+        @offsetOf(PrintParamsRGB, "alignment") != 36)
+    {
+        return 0;
+    }
+
+    const fg = params.fg orelse return 0;
+    const bg = params.bg orelse return 0;
+
+    return @intFromBool(
+        params.x == 11 and
+            params.y == 12 and
+            params.width == 80 and
+            params.height == 24 and
+            fg.r == 1 and fg.g == 2 and fg.b == 3 and
+            bg.r == 4 and bg.g == 5 and bg.b == 6 and
+            params.flag == 7 and
+            params.alignment == 8,
+    );
+}
+
+/// Checks null RGB pointers and the trailing fields at their native C ABI offsets.
+export fn validate_null_print_params_rgb(params: *PrintParamsRGB) callconv(.c) c_int {
+    if (@sizeOf(PrintParamsRGB) != 40 or
+        @offsetOf(PrintParamsRGB, "fg") != 16 or
+        @offsetOf(PrintParamsRGB, "bg") != 24 or
+        @offsetOf(PrintParamsRGB, "flag") != 32 or
+        @offsetOf(PrintParamsRGB, "alignment") != 36)
+    {
+        return 0;
+    }
+
+    return @intFromBool(
+        params.x == 11 and
+            params.y == 12 and
+            params.width == 80 and
+            params.height == 24 and
+            params.fg == null and
+            params.bg == null and
+            params.flag == 7 and
+            params.alignment == 8,
+    );
+}
+
+/// C-compatible BSP tree links used to verify nested pointer field layouts.
+pub const BspTreeLinks = extern struct {
+    next: ?*anyopaque,
+    father: ?*anyopaque,
+    sons: ?*anyopaque,
+};
+
+/// C-compatible BSP node layout, including its trailing byte and boolean fields.
+pub const BspNode = extern struct {
+    tree: BspTreeLinks,
+    x: c_int,
+    y: c_int,
+    w: c_int,
+    h: c_int,
+    position: c_int,
+    level: u8,
+    horizontal: bool,
+};
+
+/// Checks the BSP node's native offsets and values after Buzz field access.
+export fn validate_bsp_node(node: *BspNode) callconv(.c) c_int {
+    if (@sizeOf(BspNode) != 48 or
+        @offsetOf(BspNode, "x") != 24 or
+        @offsetOf(BspNode, "level") != 44 or
+        @offsetOf(BspNode, "horizontal") != 45)
+    {
+        return 0;
+    }
+
+    return @intFromBool(
+        node.tree.next == null and
+            node.tree.father == null and
+            node.tree.sons == null and
+            node.x == 42 and
+            node.y == 22 and
+            node.w == 33 and
+            node.h == 44 and
+            node.position == 55 and
+            node.level == 9 and
+            !node.horizontal,
+    );
+}
+
 export fn get_data_msg(data: *Data) callconv(.c) [*:0]u8 {
     return data.msg;
 }

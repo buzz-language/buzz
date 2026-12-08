@@ -113,8 +113,93 @@ zdef(
             value: f64,
         };
 
+        /// RGB color for the print parameter layout regression.
+        const ColorRGB = extern struct {
+            /// Red channel.
+            r: u8,
+            /// Green channel.
+            g: u8,
+            /// Blue channel.
+            b: u8,
+        };
+
+        /// C print parameters with pointers after four scalar fields.
+        const PrintParamsRGB = extern struct {
+            /// Horizontal position.
+            x: c_int,
+            /// Vertical position.
+            y: c_int,
+            /// Print area width.
+            width: c_int,
+            /// Print area height.
+            height: c_int,
+            /// Foreground color pointer.
+            fg: ?*const ColorRGB,
+            /// Background color pointer.
+            bg: ?*const ColorRGB,
+            /// Print flags.
+            flag: c_int,
+            /// Print alignment.
+            alignment: c_int,
+        };
+
+        /// Nested field type for zdef struct conversion coverage.
+        const TreeLinks = extern struct {
+            /// Marker value used by the nested field test.
+            value: i32,
+        };
+
+        /// Parent type containing a nested extern struct.
+        const Bsp = extern struct {
+            /// Prefix field to exercise a nonzero nested-field offset.
+            x: i32,
+            /// Nested extern struct field.
+            tree: TreeLinks,
+        };
+
+        const BspTreeLinks = extern struct {
+            next: ?*anyopaque,
+            father: ?*anyopaque,
+            sons: ?*anyopaque,
+        };
+
+        const BspNode = extern struct {
+            tree: BspTreeLinks,
+            x: c_int,
+            y: c_int,
+            w: c_int,
+            h: c_int,
+            position: c_int,
+            level: u8,
+            horizontal: bool,
+        };
+
+        const BspPrefix = extern struct {
+            p0: c_int,
+            p1: c_int,
+            p2: c_int,
+            p3: c_int,
+            p4: c_int,
+            p5: c_int,
+        };
+
+        const BspBoolTail = extern struct {
+            prefix: BspPrefix,
+            x: c_int,
+            y: c_int,
+            w: c_int,
+            h: c_int,
+            position: c_int,
+            level: u8,
+            horizontal: bool,
+        };
+
         fn get_data_msg(data: *Data) [*:0]const u8;
         fn set_data_id(data: *Data) void;
+        /// Validates the C ABI layout and dereferences both color pointers.
+        fn validate_print_params_rgb(params: *PrintParamsRGB) c_int;
+        fn validate_null_print_params_rgb(params: *PrintParamsRGB) c_int;
+        fn validate_bsp_node(node: *BspNode) c_int;
     `
 );
 
@@ -144,6 +229,117 @@ test "struct" {
         data.id == 84,
         message: "Could use foreign function with struct ptr param that modifies the struct"
     );
+}
+
+test "nested struct" {
+    final bsp = Bsp{
+        x = 1,
+        tree = TreeLinks{ value = 123 },
+    };
+
+    std\assert(bsp.tree.value == 123, message: "Could read nested Zig struct field");
+
+    final changedValue: int = 456;
+    bsp.tree.value = changedValue;
+
+    std\assert(bsp.tree.value == 456, message: "Could modify nested Zig struct field");
+}
+
+test "struct layout aligns pointers after scalar fields" {
+    final fg = ColorRGB{ r = 1, g = 2, b = 3 };
+    final bg = ColorRGB{ r = 4, g = 5, b = 6 };
+    final params = PrintParamsRGB{
+        x = 11,
+        y = 12,
+        width = 80,
+        height = 24,
+        fg = fg,
+        bg = bg,
+        flag = 7,
+        alignment = 8,
+    };
+
+    std\assert(
+        ffi\sizeOfStruct(PrintParamsRGB) == 40,
+        message: "Could calculate aligned struct size",
+    );
+
+    std\assert(
+        validate_print_params_rgb(params) == 1,
+        message: "Could preserve C ABI layout for aligned pointer fields",
+    );
+}
+
+test "nullable struct pointers preserve extern layout" {
+    final params = PrintParamsRGB{
+        x = 11,
+        y = 12,
+        width = 80,
+        height = 24,
+        fg = null,
+        bg = null,
+        flag = 7,
+        alignment = 8,
+    };
+
+    std\assert(
+        ffi\sizeOfStruct(PrintParamsRGB) == 40,
+        message: "Could compute C ABI size with nullable pointer fields",
+    );
+    std\assert(
+        validate_null_print_params_rgb(params) == 1,
+        message: "Could preserve null pointers and fields after them",
+    );
+}
+
+test "nested BSP layout preserves trailing fields" {
+    final bsp = BspNode{
+        tree = BspTreeLinks{ next = null, father = null, sons = null },
+        x = 11,
+        y = 22,
+        w = 33,
+        h = 44,
+        position = 55,
+        level = 6,
+        horizontal = true,
+    };
+
+    std\assert(bsp.x == 11, message: "Could read BSP x after nested pointers");
+    final changedX: int = 42;
+    bsp.x = changedX;
+    final changedLevel: uint = 9;
+    bsp.level = changedLevel;
+    bsp.horizontal = false;
+
+    std\assert(
+        ffi\sizeOfStruct(BspNode) == 48,
+        message: "Could compute C ABI size for nested BSP layout",
+    );
+    std\assert(
+        bsp.x == 42 and bsp.level == 9 and !bsp.horizontal,
+        message: "Could read and write BSP fields after nested pointers",
+    );
+    std\assert(
+        validate_bsp_node(bsp) == 1,
+        message: "Could preserve native BSP layout and trailing fields",
+    );
+}
+
+test "bool field at byte offset 45 can be read and written" {
+    final tail = BspBoolTail{
+        prefix = BspPrefix{ p0 = 1, p1 = 2, p2 = 3, p3 = 4, p4 = 5, p5 = 6 },
+        x = 11,
+        y = 22,
+        w = 33,
+        h = 44,
+        position = 55,
+        level = 6,
+        horizontal = true,
+    };
+
+    std\assert(tail.horizontal, message: "Could read bool at byte offset 45");
+    tail.horizontal = false;
+    std\assert(!tail.horizontal, message: "Could write bool at byte offset 45");
 }
 
 test "write/read struct in buffer" {

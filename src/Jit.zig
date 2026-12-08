@@ -7183,15 +7183,6 @@ fn buildZdefContainerGetter(
         m.MIR_new_uint_op(self.ctx, 0),
     );
 
-    const field_ptr = m.MIR_new_mem_op(
-        self.ctx,
-        try zigToMIRType(zig_type.*),
-        @intCast(offset),
-        data_reg,
-        index,
-        0,
-    );
-
     const result_value = m.MIR_new_reg_op(
         self.ctx,
         try self.REG(
@@ -7200,12 +7191,47 @@ fn buildZdefContainerGetter(
         ),
     );
 
-    try self.buildZigValueToBuzzValue(
-        buzz_type,
-        zig_type.*,
-        field_ptr,
-        result_value,
-    );
+    switch (zig_type.*) {
+        .Struct, .Union => {
+            const field_ptr = m.MIR_new_reg_op(
+                self.ctx,
+                try self.REG("field_ptr", m.MIR_T_I64),
+            );
+            self.ADD(
+                field_ptr,
+                m.MIR_new_reg_op(self.ctx, data_reg),
+                m.MIR_new_uint_op(self.ctx, offset),
+            );
+
+            try self.buildExternApiCall(
+                .bz_newForeignContainerFromSlice,
+                result_value,
+                &.{
+                    m.MIR_new_reg_op(self.ctx, self.state.?.vm_reg.?),
+                    m.MIR_new_uint_op(self.ctx, @intFromPtr(buzz_type)),
+                    field_ptr,
+                    m.MIR_new_uint_op(self.ctx, zig_type.size()),
+                },
+            );
+        },
+        else => {
+            const field_ptr = m.MIR_new_mem_op(
+                self.ctx,
+                try zigToMIRType(zig_type.*),
+                @intCast(offset),
+                data_reg,
+                index,
+                0,
+            );
+
+            try self.buildZigValueToBuzzValue(
+                buzz_type,
+                zig_type.*,
+                field_ptr,
+                result_value,
+            );
+        },
+    }
 
     self.RET(result_value);
 
@@ -7279,21 +7305,56 @@ fn buildZdefContainerSetter(
         m.MIR_new_uint_op(self.ctx, 0),
     );
 
-    const field_ptr = m.MIR_new_mem_op(
-        self.ctx,
-        try zigToMIRType(zig_type.*),
-        @intCast(offset),
-        data_reg,
-        index,
-        0,
-    );
+    switch (zig_type.*) {
+        .Struct, .Union => {
+            const ptr_reg = m.MIR_new_reg_op(
+                self.ctx,
+                try self.REG("ptr_reg", m.MIR_T_I64),
+            );
+            try self.buildValueToForeignContainerPtr(
+                m.MIR_new_reg_op(self.ctx, new_value_reg),
+                ptr_reg,
+            );
 
-    try self.buildBuzzValueToZigValue(
-        buzz_type,
-        zig_type.*,
-        m.MIR_new_reg_op(self.ctx, new_value_reg),
-        field_ptr,
-    );
+            const field_ptr = m.MIR_new_reg_op(
+                self.ctx,
+                try self.REG("field_ptr", m.MIR_T_I64),
+            );
+            self.ADD(
+                field_ptr,
+                m.MIR_new_reg_op(self.ctx, data_reg),
+                m.MIR_new_uint_op(self.ctx, offset),
+            );
+
+            try self.buildExternApiCall(
+                .memcpy,
+                null,
+                &.{
+                    field_ptr,
+                    m.MIR_new_uint_op(self.ctx, zig_type.size()),
+                    ptr_reg,
+                    m.MIR_new_uint_op(self.ctx, zig_type.size()),
+                },
+            );
+        },
+        else => {
+            const field_ptr = m.MIR_new_mem_op(
+                self.ctx,
+                try zigToMIRType(zig_type.*),
+                @intCast(offset),
+                data_reg,
+                index,
+                0,
+            );
+
+            try self.buildBuzzValueToZigValue(
+                buzz_type,
+                zig_type.*,
+                m.MIR_new_reg_op(self.ctx, new_value_reg),
+                field_ptr,
+            );
+        },
+    }
 
     m.MIR_finish_func(self.ctx);
 
