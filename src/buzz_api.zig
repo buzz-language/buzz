@@ -1625,11 +1625,19 @@ export fn bz_valueIsForeignContainer(value: v.Value) callconv(.c) bool {
     return value.isObj() and value.obj().obj_type == .ForeignContainer;
 }
 
+export fn bz_foreignContainerSurrenderOwnership(value: v.Value) callconv(.c) bool {
+    if (!bz_valueIsForeignContainer(value)) return false;
+
+    o.ObjForeignContainer.cast(value.obj()).?.data_ownership = .surrendered;
+    return true;
+}
+
 export fn bz_newForeignContainerFromSlice(vm: *VM, type_def: v.Value, ptr: [*]u8, len: usize) callconv(.c) v.Value {
     var container = (vm.gc.allocateObject(
         o.ObjForeignContainer{
             .type_def = o.ObjTypeDef.cast(type_def.obj()).?,
             .data = ptr[0..len],
+            .data_ownership = .borrowed,
         },
     ) catch {
         vm.panic("Out of memory");

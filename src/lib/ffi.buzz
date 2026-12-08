@@ -44,3 +44,7 @@ export extern fun alignOfStruct(structType: type) > uint;
 /// @param data foreign container value
 /// @return raw bytes
 export extern fun rawData(data: any) > str !> ValueNotForeignContainer;
+
+/// Transfers responsibility for freeing owned backing bytes to foreign code.
+/// @param data foreign container whose backing allocation is being transferred
+export extern fun surrenderOwnership(data: any) > void !> ValueNotForeignContainer;

@@ -165,6 +165,8 @@ pub const Value = extern struct {
     pub extern fn bz_valueToCString(value: Value) callconv(.c) ?[*:0]const u8;
     pub extern fn bz_valueToForeignContainerPtr(value: Value) callconv(.c) [*]u8;
     pub extern fn bz_valueIsForeignContainer(value: Value) callconv(.c) bool;
+    /// Transfers responsibility for freeing an owned foreign container's bytes.
+    pub extern fn bz_foreignContainerSurrenderOwnership(value: Value) callconv(.c) bool;
     pub extern fn bz_valueDump(value: Value, vm: *VM) callconv(.c) void;
     pub extern fn bz_valueEqual(self: Value, other: Value) callconv(.c) Value;
     pub extern fn bz_rangeContains(range: Value, value: Value) callconv(.c) Value;

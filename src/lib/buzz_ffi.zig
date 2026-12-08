@@ -115,6 +115,18 @@ pub export fn rawData(ctx: *api.NativeCtx) callconv(.c) c_int {
     return 1;
 }
 
+/// Prevents Buzz GC from freeing a foreign container's backing storage.
+pub export fn surrenderOwnership(ctx: *api.NativeCtx) callconv(.c) c_int {
+    const data = ctx.vm.bz_peek(0);
+
+    if (!data.bz_valueIsForeignContainer() or !data.bz_foreignContainerSurrenderOwnership()) {
+        ctx.vm.pushError("ffi.ValueNotForeignContainer", null);
+        return -1;
+    }
+
+    return 0;
+}
+
 pub const library = api.BuzzApi(
     "ffi",
     &.{
@@ -123,5 +135,6 @@ pub const library = api.BuzzApi(
         &.{ "rawData", rawData },
         &.{ "sizeOf", sizeOf },
         &.{ "sizeOfStruct", sizeOfStruct },
+        &.{ "surrenderOwnership", surrenderOwnership },
     },
 ){};

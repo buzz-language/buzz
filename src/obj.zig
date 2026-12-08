@@ -1674,6 +1674,18 @@ pub const ObjForeignContainer = struct {
 
     type_def: *ObjTypeDef,
     data: []u8,
+    /// Identifies who owns the backing bytes and is responsible for freeing them.
+    data_ownership: DataOwnership,
+
+    /// Ownership status for a foreign container's backing bytes.
+    pub const DataOwnership = enum {
+        /// Buzz's GC allocated the bytes and frees them with the container.
+        owned,
+        /// The bytes are a view over storage owned elsewhere.
+        borrowed,
+        /// The container's original allocation was handed to foreign code.
+        surrendered,
+    };
 
     pub fn init(vm: *VM, type_def: *ObjTypeDef) !Self {
         const zig_type = type_def.resolved_type.?.ForeignContainer.zig_type;
@@ -1681,6 +1693,7 @@ pub const ObjForeignContainer = struct {
         return .{
             .type_def = type_def,
             .data = try vm.gc.allocateMany(u8, zig_type.size()),
+            .data_ownership = .owned,
         };
     }
 

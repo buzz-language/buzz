@@ -1,6 +1,7 @@
 import "buzz:std";
 import "buzz:buffer" as _;
 import "buzz:ffi";
+import "buzz:gc";
 
 zdef(
     "buzz_zdef_path_test_lib",
@@ -207,12 +208,28 @@ zdef(
 
         fn get_data_msg(data: *Data) [*:0]const u8;
         fn set_data_id(data: *Data) void;
+        fn retain_foreign_data(data: *Data) void;
+        fn validate_retained_foreign_data() c_int;
         /// Validates the C ABI layout and dereferences both color pointers.
         fn validate_print_params_rgb(params: *PrintParamsRGB) c_int;
         fn validate_null_print_params_rgb(params: *PrintParamsRGB) c_int;
         fn validate_bsp_node(node: *BspNode) c_int;
+        fn validate_f32_args(x: f32, y: f32) c_int;
+        fn get_f32_value() f32;
     `
 );
+
+/// Hands an owned container to foreign code after explicitly transferring its backing storage.
+fun handOffForeignData() > void {
+    final data = Data{
+        msg = ffi\cstr("handoff"),
+        id = 123,
+        value = 42.0,
+    };
+
+    retain_foreign_data(data);
+    ffi\surrenderOwnership(data) catch void;
+}
 
 test "struct" {
     final data = Data{
@@ -242,6 +259,16 @@ test "struct" {
     );
 }
 
+test "surrendered owned container survives collection after handoff" {
+    handOffForeignData();
+    gc\collect();
+
+    std\assert(
+        validate_retained_foreign_data() == 1,
+        message: "Foreign code retains owned container bytes after GC",
+    );
+}
+
 test "nested struct" {
     final bsp = Bsp{
         x = 1,
@@ -253,7 +280,31 @@ test "nested struct" {
     final changedValue: int = 456;
     bsp.tree.value = changedValue;
 
-    std\assert(bsp.tree.value == 456, message: "Could modify nested Zig struct field");
+    std\assert(
+        bsp.tree.value == 456,
+        message: "Could modify nested Zig struct field"
+    );
+}
+
+test "collecting a borrowed struct view preserves backing buffer" {
+    final buffer = Buffer.init();
+    buffer.writeStruct::<Data>(Data, values: [
+        Data{
+            msg = ffi\cstr("borrowed view"),
+            id = 123,
+            value = 42.0,
+        },
+    ]);
+
+    // Drop the view before collection; the buffer remains the owner of its bytes.
+    _ = buffer.readStruct::<Data>(Data);
+    gc\collect();
+
+    final data = buffer.readStruct::<Data>(Data);
+    std\assert(
+        data.id == 123 and data.value == 42.0,
+        message: "Collecting a borrowed view leaves its backing bytes valid",
+    );
 }
 
 test "struct layout aligns pointers after scalar fields" {

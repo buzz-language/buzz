@@ -548,7 +548,9 @@ fn freeObj(self: *GC, obj: *o.Obj) (std.mem.Allocator.Error || std.fmt.BufPrintE
         .ForeignContainer => {
             const obj_foreignstruct = o.ObjForeignContainer.cast(obj).?;
 
-            self.freeMany(u8, obj_foreignstruct.data);
+            if (obj_foreignstruct.data_ownership == .owned) {
+                self.freeMany(u8, obj_foreignstruct.data);
+            }
 
             free(self, o.ObjForeignContainer, obj_foreignstruct);
         },

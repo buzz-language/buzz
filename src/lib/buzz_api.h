@@ -188,6 +188,7 @@ const uint8_t *bz_valueToString(Value value, size_t *len);
 const char *bz_valueToCString(Value value);
 uint8_t *bz_valueToForeignContainerPtr(Value value);
 bool bz_valueIsForeignContainer(Value value);
+bool bz_foreignContainerSurrenderOwnership(Value value);
 void bz_valueDump(Value value, VM *vm);
 Value bz_valueEqual(Value self, Value other);
 Value bz_rangeContains(Value range, Value value);

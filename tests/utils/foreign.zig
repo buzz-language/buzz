@@ -43,6 +43,19 @@ pub const Data = extern struct {
     value: f64,
 };
 
+var retained_foreign_data: ?*Data = null;
+
+/// Retains an owned Buzz container pointer to emulate handing it to C code.
+export fn retain_foreign_data(data: *Data) callconv(.c) void {
+    retained_foreign_data = data;
+}
+
+/// Reads the retained pointer after Buzz collection to verify ownership transfer.
+export fn validate_retained_foreign_data() callconv(.c) c_int {
+    const data = retained_foreign_data orelse return 0;
+    return @intFromBool(data.id == 123 and data.value == 42.0);
+}
+
 /// C-compatible RGB color used to verify nested FFI pointer fields.
 pub const ColorRGB = extern struct {
     /// Red channel.
