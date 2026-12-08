@@ -979,35 +979,26 @@ pub const Slice = struct {
                 } else if (right_integer) |ri| {
                     return Value.fromInteger(ri +% left_integer.?);
                 } else if (right_list) |rl| {
-                    var new_list = std.ArrayList(Value).empty;
-                    try new_list.appendSlice(gc.allocator, left_list.?.items.items);
-                    try new_list.appendSlice(gc.allocator, rl.items.items);
+                    var new_list = try obj.ObjList.init(gc.allocator, left_list.?.type_def);
+                    errdefer new_list.deinit(gc.allocator);
+                    try new_list.items.appendSlice(gc.allocator, left_list.?.items.items);
+                    try new_list.items.appendSlice(gc.allocator, rl.items.items);
 
-                    return (try gc.allocateObject(
-                        obj.ObjList{
-                            .type_def = left_list.?.type_def,
-                            .methods = left_list.?.methods,
-                            .items = new_list,
-                        },
-                    )).toValue();
+                    return (try gc.allocateObject(new_list)).toValue();
                 } else {
-                    var new_map = try left_map.?.map.clone(gc.allocator);
+                    var new_map = try obj.ObjMap.init(gc.allocator, left_map.?.type_def);
+                    errdefer new_map.deinit(gc.allocator);
+                    new_map.map = try left_map.?.map.clone(gc.allocator);
                     var it = right_map.?.map.iterator();
                     while (it.next()) |entry| {
-                        try new_map.put(
+                        try new_map.map.put(
                             gc.allocator,
                             entry.key_ptr.*,
                             entry.value_ptr.*,
                         );
                     }
 
-                    return (try gc.allocateObject(
-                        obj.ObjMap{
-                            .type_def = left_map.?.type_def,
-                            .methods = left_map.?.methods,
-                            .map = new_map,
-                        },
-                    )).toValue();
+                    return (try gc.allocateObject(new_map)).toValue();
                 }
             },
             .Minus => {

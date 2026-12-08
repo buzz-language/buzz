@@ -57,6 +57,18 @@ test "list concat" {
     );
 }
 
+test "list concat survives garbage collection" {
+    var values: [int] = [];
+    foreach (value in 0..128) {
+        values = values + [ value ];
+    }
+
+    std\assert(
+        values.len() == 128 and values[127] == 127,
+        message: "concatenated list keeps its data and methods"
+    );
+}
+
 test "list.clone" {
     final list = [ 1, 2, 3 ];
     final copy = list.copyImmutable();

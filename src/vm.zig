@@ -3812,31 +3812,32 @@ pub const VM = struct {
     }
 
     fn OP_ADD_LIST(self: *Self, _: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
-        const right = self.pop().obj().access(obj.ObjList, .List, self.gc).?;
-        const left = self.pop().obj().access(obj.ObjList, .List, self.gc).?;
+        const right = self.peek(0).obj().access(obj.ObjList, .List, self.gc).?;
+        const left = self.peek(1).obj().access(obj.ObjList, .List, self.gc).?;
 
-        var new_list = std.ArrayList(Value).initCapacity(
-            self.gc.allocator,
-            left.items.items.len + right.items.items.len,
-        ) catch {
+        var new_list = obj.ObjList.init(self.gc.allocator, left.type_def) catch {
             self.panic("Out of memory");
             unreachable;
         };
-        new_list.appendSliceAssumeCapacity(left.items.items);
-        new_list.appendSliceAssumeCapacity(right.items.items);
+        new_list.items.appendSlice(self.gc.allocator, left.items.items) catch {
+            new_list.deinit(self.gc.allocator);
+            self.panic("Out of memory");
+            unreachable;
+        };
+        new_list.items.appendSlice(self.gc.allocator, right.items.items) catch {
+            new_list.deinit(self.gc.allocator);
+            self.panic("Out of memory");
+            unreachable;
+        };
 
-        self.push(
-            (self.gc.allocateObject(
-                obj.ObjList{
-                    .type_def = left.type_def,
-                    .methods = left.methods,
-                    .items = new_list,
-                },
-            ) catch {
-                self.panic("Out of memory");
-                unreachable;
-            }).toValue(),
-        );
+        const concatenated = self.gc.allocateObject(new_list) catch {
+            new_list.deinit(self.gc.allocator);
+            self.panic("Out of memory");
+            unreachable;
+        };
+        _ = self.pop();
+        _ = self.pop();
+        self.push(concatenated.toValue());
 
         const frame = self.currentFrame().?;
         const next_full_instruction = self.readInstruction(frame);
@@ -3854,37 +3855,39 @@ pub const VM = struct {
     }
 
     fn OP_ADD_MAP(self: *Self, _: *CallFrame, _: u32, _: Chunk.OpCode, _: u24) void {
-        const right = self.pop().obj().access(obj.ObjMap, .Map, self.gc).?;
-        const left = self.pop().obj().access(obj.ObjMap, .Map, self.gc).?;
+        const right = self.peek(0).obj().access(obj.ObjMap, .Map, self.gc).?;
+        const left = self.peek(1).obj().access(obj.ObjMap, .Map, self.gc).?;
 
-        var new_map = left.map.clone(self.gc.allocator) catch {
+        var new_map = obj.ObjMap.init(self.gc.allocator, left.type_def) catch {
+            self.panic("Out of memory");
+            unreachable;
+        };
+        new_map.map = left.map.clone(self.gc.allocator) catch {
+            new_map.deinit(self.gc.allocator);
             self.panic("Out of memory");
             unreachable;
         };
         var it = right.map.iterator();
         while (it.next()) |entry| {
-            new_map.put(
+            new_map.map.put(
                 self.gc.allocator,
                 entry.key_ptr.*,
                 entry.value_ptr.*,
             ) catch {
+                new_map.deinit(self.gc.allocator);
                 self.panic("Out of memory");
                 unreachable;
             };
         }
 
-        self.push(
-            (self.gc.allocateObject(
-                obj.ObjMap{
-                    .type_def = left.type_def,
-                    .methods = left.methods,
-                    .map = new_map,
-                },
-            ) catch {
-                self.panic("Out of memory");
-                unreachable;
-            }).toValue(),
-        );
+        const concatenated = self.gc.allocateObject(new_map) catch {
+            new_map.deinit(self.gc.allocator);
+            self.panic("Out of memory");
+            unreachable;
+        };
+        _ = self.pop();
+        _ = self.pop();
+        self.push(concatenated.toValue());
 
         const frame = self.currentFrame().?;
         const next_full_instruction = self.readInstruction(frame);

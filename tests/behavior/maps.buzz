@@ -28,6 +28,27 @@ test "map merge" {
     std\assert(map.size() == 3, message: "map merge");
 }
 
+test "map merge survives garbage collection" {
+    var map: {int: int} = {};
+    foreach (value in 0..128) {
+        map = map + { value: value };
+    }
+
+    std\assert(
+        map.size() == 128 and map[127] == 127,
+        message: "merged map keeps its data and methods"
+    );
+}
+
+test "integer map key literals use the map key type" {
+    final readMap: {int: int} = { 127: 12 };
+    std\assert(readMap[127] == 12, message: "int map key literal lookup");
+
+    final writeMap: mut {int: int} = mut { 127: 12 };
+    writeMap[128] = 13;
+    std\assert(writeMap[128] == 13, message: "int map key literal assignment");
+}
+
 test "map.keys" {
     std\assert(
         { "one": 1, "two": 2, "three": 3 }.keys().join(",") == "one,two,three",

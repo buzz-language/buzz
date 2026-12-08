@@ -546,40 +546,47 @@ export fn bz_listConcat(list: v.Value, other_list: v.Value, vm: *VM) callconv(.c
     const left: *o.ObjList = o.ObjList.cast(list.obj()).?;
     const right: *o.ObjList = o.ObjList.cast(other_list.obj()).?;
 
-    var new_list = std.ArrayList(v.Value).empty;
-    new_list.appendSlice(vm.gc.allocator, left.items.items) catch @panic("Could not concatenate lists");
-    new_list.appendSlice(vm.gc.allocator, right.items.items) catch @panic("Could not concatenate lists");
+    var new_list = o.ObjList.init(vm.gc.allocator, left.type_def) catch @panic("Could not concatenate lists");
+    new_list.items.appendSlice(vm.gc.allocator, left.items.items) catch {
+        new_list.deinit(vm.gc.allocator);
+        @panic("Could not concatenate lists");
+    };
+    new_list.items.appendSlice(vm.gc.allocator, right.items.items) catch {
+        new_list.deinit(vm.gc.allocator);
+        @panic("Could not concatenate lists");
+    };
 
-    return (vm.gc.allocateObject(
-        o.ObjList{
-            .type_def = left.type_def,
-            .methods = left.methods,
-            .items = new_list,
-        },
-    ) catch @panic("Could not concatenate lists")).toValue();
+    return (vm.gc.allocateObject(new_list) catch {
+        new_list.deinit(vm.gc.allocator);
+        @panic("Could not concatenate lists");
+    }).toValue();
 }
 
 export fn bz_mapConcat(map: v.Value, other_map: v.Value, vm: *VM) callconv(.c) v.Value {
     const left = o.ObjMap.cast(map.obj()).?;
     const right = o.ObjMap.cast(other_map.obj()).?;
 
-    var new_map = left.map.clone(vm.gc.allocator) catch @panic("Could not concatenate maps");
+    var new_map = o.ObjMap.init(vm.gc.allocator, left.type_def) catch @panic("Could not concatenate maps");
+    new_map.map = left.map.clone(vm.gc.allocator) catch {
+        new_map.deinit(vm.gc.allocator);
+        @panic("Could not concatenate maps");
+    };
     var it = right.map.iterator();
     while (it.next()) |entry| {
-        new_map.put(
+        new_map.map.put(
             vm.gc.allocator,
             entry.key_ptr.*,
             entry.value_ptr.*,
-        ) catch @panic("Could not concatenate maps");
+        ) catch {
+            new_map.deinit(vm.gc.allocator);
+            @panic("Could not concatenate maps");
+        };
     }
 
-    return (vm.gc.allocateObject(
-        o.ObjMap{
-            .type_def = left.type_def,
-            .methods = left.methods,
-            .map = new_map,
-        },
-    ) catch @panic("Could not concatenate maps")).toValue();
+    return (vm.gc.allocateObject(new_map) catch {
+        new_map.deinit(vm.gc.allocator);
+        @panic("Could not concatenate maps");
+    }).toValue();
 }
 
 export fn bz_newUserData(vm: *VM, userdata: u64) callconv(.c) v.Value {

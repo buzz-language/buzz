@@ -2755,7 +2755,7 @@ fn checkSubscript(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Ind
     const components = ast.nodes.items(.components)[node].Subscript;
 
     const subscripted_type_def = type_defs[components.subscripted].?;
-    const index_type_def = type_defs[components.index].?;
+    var index_type_def = type_defs[components.index].?;
     var value_type_def = if (components.value) |value| type_defs[value] else null;
 
     var had_error = false;
@@ -2843,12 +2843,18 @@ fn checkSubscript(ast: Ast.Slice, reporter: *Reporter, gc: *GC, _: ?Ast.Node.Ind
             }
         },
         .Map => {
-            if (!subscripted_type_def.resolved_type.?.Map.key_type.eql(index_type_def)) {
+            const key_type_def = subscripted_type_def.resolved_type.?.Map.key_type;
+
+            // The map's key type provides context for integer literals used as keys.
+            _ = try inferType(ast, reporter, gc, components.index, key_type_def);
+            index_type_def = type_defs[components.index].?;
+
+            if (!key_type_def.eql(index_type_def)) {
                 reporter.reportTypeCheck(
                     .subscript_key_type,
                     ast.tokens.get(locations[components.subscripted]),
                     ast.tokens.get(end_locations[components.subscripted]),
-                    subscripted_type_def.resolved_type.?.Map.key_type,
+                    key_type_def,
                     ast.tokens.get(locations[components.index]),
                     ast.tokens.get(end_locations[components.index]),
                     index_type_def,
