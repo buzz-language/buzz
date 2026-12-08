@@ -599,6 +599,39 @@ fn buildTestLibraries(
         },
     );
 
+    // Unique basenames keep these fixtures clear of system and existing workspace candidates.
+    const zdef_path_test_lib = b.addLibrary(
+        .{
+            .name = "buzz_zdef_path_test_lib",
+            .linkage = .dynamic,
+            .use_llvm = true,
+            .root_module = b.createModule(
+                .{
+                    .root_source_file = b.path("tests/utils/foreign.zig"),
+                    .target = target,
+                    .optimize = optimize,
+                    .sanitize_c = .off,
+                },
+            ),
+        },
+    );
+
+    const foreign_bin_lib = b.addLibrary(
+        .{
+            .name = "buzz_zdef_path_test_bin",
+            .linkage = .dynamic,
+            .use_llvm = true,
+            .root_module = b.createModule(
+                .{
+                    .root_source_file = b.path("tests/utils/foreign.zig"),
+                    .target = target,
+                    .optimize = optimize,
+                    .sanitize_c = .off,
+                },
+            ),
+        },
+    );
+
     const hello_lib = b.addLibrary(
         .{
             .name = "hello",
@@ -670,6 +703,10 @@ fn buildTestLibraries(
 
     const step = b.step("test-libs", "Build dynamic libraries used by tests");
     step.dependOn(&copy_test_libs.step);
+    step.dependOn(&b.addInstallArtifact(zdef_path_test_lib, .{}).step);
+    step.dependOn(&b.addInstallArtifact(foreign_bin_lib, .{
+        .dest_dir = .{ .override = .bin },
+    }).step);
     return step;
 }
 

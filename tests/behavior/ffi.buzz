@@ -2,6 +2,9 @@ import "buzz:std";
 import "buzz:buffer" as _;
 import "buzz:ffi";
 
+zdef("buzz_zdef_path_test_lib", `fn zig_out_lib_value() i32;`);
+zdef("buzz_zdef_path_test_bin", `fn zig_out_bin_value() i32;`);
+
 zdef(
     "tests/utils/libforeign",
     `
@@ -15,6 +18,13 @@ test "scalar type" {
     std\assert(
         acos(0.12) == 1.4505064444001086,
         message: "Could call FFI function with scalar arguments"
+    );
+}
+
+test "zdef searches zig-out library directories" {
+    std\assert(
+        zig_out_lib_value() == 41 and zig_out_bin_value() == 42,
+        message: "Could load zdef libraries from zig-out/lib and zig-out/bin"
     );
 }
 

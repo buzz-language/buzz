@@ -17,6 +17,16 @@ export fn sum(values: [*]i32, len: i32) callconv(.c) i32 {
     return total;
 }
 
+/// Returns a marker used to test zdef loading from zig-out/lib.
+export fn zig_out_lib_value() callconv(.c) i32 {
+    return 41;
+}
+
+/// Returns a marker used to test zdef loading from zig-out/bin.
+export fn zig_out_bin_value() callconv(.c) i32 {
+    return 42;
+}
+
 pub const Data = extern struct {
     id: i32,
     msg: [*:0]u8,

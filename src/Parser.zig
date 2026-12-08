@@ -735,6 +735,8 @@ const ParseRule = struct {
 const zdef_search_paths = if (builtin.os.tag == .windows)
     [_][]const u8{
         "./?.!",
+        "./zig-out/lib/?.!",
+        "./zig-out/bin/?.!",
     }
 else
     [_][]const u8{
@@ -744,6 +746,10 @@ else
         "./lib?.!",
         "/usr/lib/lib?.!",
         "/usr/local/lib/lib?.!",
+        "./zig-out/lib/?.!",
+        "./zig-out/lib/lib?.!",
+        "./zig-out/bin/?.!",
+        "./zig-out/bin/lib?.!",
     };
 
 const rules = std.EnumArray(Token.Tag, ParseRule).initDefault(
