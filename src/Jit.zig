@@ -1811,38 +1811,20 @@ fn buildValueToOptionalUserData(self: *Self, value: m.MIR_op_t, dest: m.MIR_op_t
 }
 
 fn buildValueFromFloat(self: *Self, value: m.MIR_op_t, dest: m.MIR_op_t) !void {
-    // Allocate memory
-    const block = try self.REG("call_block", m.MIR_T_I64);
-    self.BSTART(block);
-    defer self.BEND(block); // release alloca after result is put in dest registry
-    const addr = self.REG("cast", m.MIR_T_I64) catch unreachable;
-    self.ALLOCA(addr, @sizeOf(u64));
-
-    // Put the value in it as double
-    self.FMOV(
-        m.MIR_new_mem_op(
-            self.ctx,
-            m.MIR_T_F,
-            0,
-            addr,
-            0,
-            0,
-        ),
-        value,
+    // Buzz stores numbers as f64, so widen the Zig f32 result before tagging it.
+    const tmp_double = m.MIR_new_reg_op(
+        self.ctx,
+        try self.REG("tmp_double", m.MIR_T_D),
     );
-
-    // Take it out as u64
-    self.MOV(
-        dest,
-        m.MIR_new_mem_op(
+    self.append(
+        m.MIR_new_insn_arr(
             self.ctx,
-            m.MIR_T_U64,
-            0,
-            addr,
-            0,
-            0,
+            @backingInt(m.MIR_Instruction.F2D),
+            2,
+            &.{ tmp_double, value },
         ),
     );
+    try self.buildValueFromDouble(tmp_double, dest);
 }
 
 fn buildValueFromDouble(self: *Self, value: m.MIR_op_t, dest: m.MIR_op_t) !void {
@@ -1916,14 +1898,13 @@ fn buildValueToDouble(self: *Self, value: m.MIR_op_t, dest: m.MIR_op_t) !void {
 }
 
 fn buildValueToFloat(self: *Self, value: m.MIR_op_t, dest: m.MIR_op_t) !void {
-    // Allocate memory
+    // Read the Buzz f64 payload, then narrow it numerically to Zig's f32.
     const block = try self.REG("call_block", m.MIR_T_I64);
     self.BSTART(block);
     defer self.BEND(block); // release alloca after result is put in dest registry
     const addr = self.REG("cast", m.MIR_T_I64) catch unreachable;
     self.ALLOCA(addr, @sizeOf(u64));
 
-    // Put the value in it as u64
     self.MOV(
         m.MIR_new_mem_op(
             self.ctx,
@@ -1936,16 +1917,27 @@ fn buildValueToFloat(self: *Self, value: m.MIR_op_t, dest: m.MIR_op_t) !void {
         value,
     );
 
-    // Take it out as double
-    self.FMOV(
-        dest,
+    const tmp_double = m.MIR_new_reg_op(
+        self.ctx,
+        try self.REG("tmp_double", m.MIR_T_D),
+    );
+    self.DMOV(
+        tmp_double,
         m.MIR_new_mem_op(
             self.ctx,
-            m.MIR_T_F,
+            m.MIR_T_D,
             0,
             addr,
             0,
             0,
+        ),
+    );
+    self.append(
+        m.MIR_new_insn_arr(
+            self.ctx,
+            @backingInt(m.MIR_Instruction.D2F),
+            2,
+            &.{ dest, tmp_double },
         ),
     );
 }

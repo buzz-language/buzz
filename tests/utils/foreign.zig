@@ -4,6 +4,16 @@ export fn acos(value: f64) callconv(.c) f64 {
     return std.math.acos(value);
 }
 
+/// Checks that zdef forwards Buzz double arguments as numeric f32 values.
+export fn validate_f32_args(x: f32, y: f32) callconv(.c) c_int {
+    return @intFromBool(x == 0.5 and y == 1.0);
+}
+
+/// Returns a known f32 value for zdef return conversion coverage.
+export fn get_f32_value() callconv(.c) f32 {
+    return 0.5;
+}
+
 export fn fprint(msg: [*:0]const u8) callconv(.c) void {
     std.debug.print("{s}\n", .{msg});
 }

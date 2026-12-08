@@ -27,6 +27,17 @@ test "scalar type" {
     );
 }
 
+test "zdef converts f32 arguments and returns" {
+    std\assert(
+        validate_f32_args(x: 0.5, y: 1.0) == 1,
+        message: "Could convert Buzz doubles to Zig f32 parameters"
+    );
+    std\assert(
+        get_f32_value() == 0.5,
+        message: "Could convert a Zig f32 return to a Buzz double"
+    );
+}
+
 test "zdef searches zig-out library directories" {
     std\assert(
         zig_out_lib_value() == 41 and zig_out_bin_value() == 42,
