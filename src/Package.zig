@@ -1660,6 +1660,34 @@ fn writePackageFiles(
         try p.advance("build.zig");
     }
 
+    const zon_name = try sanitizeZigPackageName(allocator, manifest.name);
+    var random: std.Random.IoSource = .{ .io = process.io };
+    const fingerprint_id = random.interface().intRangeLessThan(u32, 1, 0xffffffff);
+    const fingerprint = (@as(u64, std.hash.Crc32.hash(zon_name)) << 32) | fingerprint_id;
+
+    var build_zig_zon = std.Io.Writer.Allocating.init(allocator);
+    defer build_zig_zon.deinit();
+    try build_zig_zon.writer.print(
+        \\.{{
+        \\    .name = .{s},
+        \\    .version = "{f}",
+        \\    .minimum_zig_version = "{f}",
+        \\    .dependencies = .{{}},
+        \\    .paths = .{{""}},
+        \\    .fingerprint = 0x{x},
+        \\}}
+        \\
+    ,
+        .{ zon_name, manifest.version, builtin.zig_version, fingerprint },
+    );
+    try root_dir.writeFile(process.io, .{
+        .sub_path = "build.zig.zon",
+        .data = build_zig_zon.written(),
+    });
+    if (progress) |p| {
+        try p.advance("build.zig.zon");
+    }
+
     try root_dir.createDir(process.io, manifest.root_dir, .default_dir);
     var src_dir = try root_dir.openDir(process.io, manifest.root_dir, .{});
     defer src_dir.close(process.io);
@@ -1793,6 +1821,25 @@ fn writePackageFiles(
             .{manifest.root_dir},
         ));
     }
+}
+
+/// Converts a Buzz package name into a valid Zig package identifier.
+fn sanitizeZigPackageName(allocator: std.mem.Allocator, name: []const u8) ![]const u8 {
+    var result = std.ArrayList(u8).empty;
+    for (name, 0..) |byte, index| switch (byte) {
+        '0'...'9' => {
+            if (index == 0) try result.append(allocator, '_');
+            try result.append(allocator, byte);
+        },
+        '_', 'a'...'z', 'A'...'Z' => try result.append(allocator, byte),
+        '-', '.', ' ' => try result.append(allocator, '_'),
+        else => {},
+    };
+
+    if (!std.zig.isValidId(result.items)) return allocator.dupe(u8, "foo");
+    if (result.items.len > 32) result.shrinkRetainingCapacity(32);
+
+    return try result.toOwnedSlice(allocator);
 }
 
 /// Init a new buzz package: writes a `manifest.buzz` and a minimal set of example files
@@ -1973,7 +2020,7 @@ pub fn init(process: std.process.Init) !void {
     try stdout.interface.writeAll("\n📥 Preparing package files\n");
     var progress = InitProgress{
         .out = &stdout.interface,
-        .total = 5,
+        .total = 6,
     };
 
     try writePackageFiles(
@@ -1990,6 +2037,7 @@ pub fn init(process: std.process.Init) !void {
         \\🎉 Buzz package created. Run `buzz .` to try it.
         \\.
         \\├── build.zig
+        \\├── build.zig.zon
         \\├── {s}
         \\├── src
         \\│   ├── main.buzz
