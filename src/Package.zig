@@ -254,7 +254,16 @@ pub const Manifest = struct {
         var stdout = bzio.stdoutWriter(process.io);
         var stderr = bzio.stderrWriter(process.io);
 
-        if (BuildOptions.version.order(self.buzz_version) == .lt) {
+        // We clear pre/build field because we don't yet take them into account in this comparison
+        var current_version = BuildOptions.version;
+        current_version.pre = null;
+        current_version.build = null;
+
+        var minimum_version = self.buzz_version;
+        minimum_version.pre = null;
+        minimum_version.build = null;
+
+        if (current_version.order(minimum_version) == .lt) {
             stderr.interface.print(
                 "\x1b[31mPackage requires at least buzz {f}\x1b[0m\n",
                 .{self.buzz_version},
