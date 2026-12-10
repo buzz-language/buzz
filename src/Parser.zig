@@ -2754,10 +2754,7 @@ pub fn resolvePlaceholder(self: *Self, placeholder: *obj.ObjTypeDef, resolved_ty
     const o = placeholder.obj;
     placeholder.* = resolved_type.*;
     placeholder.obj = o;
-    // Put it in the registry so any cloneOptional/cloneNonOptional don't create new types
-    // FIXME: if the type was already registered this makes an orphan copy of that type
     try self.gc.type_registry.setTypeDef(placeholder);
-
     // Now walk the chain of placeholders and see if they hold up
     for (placeholder_def.children.items) |child| {
         if (child.def_type == .Placeholder) {
@@ -2769,6 +2766,8 @@ pub fn resolvePlaceholder(self: *Self, placeholder: *obj.ObjTypeDef, resolved_ty
             );
         }
     }
+
+    try self.gc.type_registry.setTypeDef(placeholder);
 
     placeholder_def.deinit(self.gc.allocator);
 
@@ -5331,7 +5330,12 @@ fn dot(self: *Self, can_assign: bool, callee: Ast.Node.Index) Error!Ast.Node.Ind
     );
 
     // Check that name is a property
-    const callee_type_def = self.ast.nodes.items(.type_def)[callee];
+    var callee_type_def = self.ast.nodes.items(.type_def)[callee];
+    if (callee_type_def) |type_def| {
+        const canonical = try self.gc.type_registry.getCanonicalTypeDef(type_def);
+        callee_type_def = canonical;
+        self.ast.nodes.items(.type_def)[callee] = canonical;
+    }
     if (callee_type_def != null) {
         const callee_def_type = callee_type_def.?.def_type;
         switch (callee_def_type) {
@@ -6696,15 +6700,15 @@ fn function(
         .Function = function_def,
     };
 
-    var function_typedef = obj.ObjTypeDef{
+    var function_typedef = try self.gc.allocateObject(obj.ObjTypeDef{
         .def_type = .Function,
         .resolved_type = function_resolved_type,
-    };
+    });
 
-    // We replace it with a self.gc.type_registry.getTypeDef pointer at the end
+    // Keep the evolving function type alive while parsing its body.
     const type_defs = self.ast.nodes.items(.type_def);
-    type_defs[function_node] = @constCast(&function_typedef);
-    type_defs[function_signature] = @constCast(&function_typedef);
+    type_defs[function_node] = function_typedef;
+    type_defs[function_signature] = function_typedef;
 
     // So any reference to a generic in the function's body can be resolved
     self.current.?.generics = @constCast(&function_typedef.resolved_type.?.Function.generic_types);
@@ -7046,7 +7050,10 @@ fn function(
         }
     }
 
-    self.ast.nodes.items(.type_def)[function_node] = try self.gc.type_registry.getTypeDef(function_typedef);
+    const canonical_function_type = try self.gc.type_registry.getTypeDef(function_typedef.*);
+
+    self.ast.nodes.items(.type_def)[function_node] = canonical_function_type;
+    self.ast.nodes.items(.type_def)[function_signature] = canonical_function_type;
     self.ast.nodes.items(.end_location)[function_node] = self.current_token.? - 1;
 
     return self.endFrame();

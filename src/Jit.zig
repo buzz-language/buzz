@@ -1081,6 +1081,21 @@ fn buildStackPtr(self: *Self, distance: usize) !m.MIR_op_t {
     return ptr;
 }
 
+/// Writes a value into a live VM stack slot below the current stack top.
+fn buildStackSet(self: *Self, distance: usize, value: m.MIR_op_t) !void {
+    const stack_ptr = try self.buildStackPtr(distance);
+    const index = try self.REG("index", m.MIR_T_I64);
+    self.MOV(
+        m.MIR_new_reg_op(self.ctx, index),
+        m.MIR_new_uint_op(self.ctx, 0),
+    );
+
+    self.MOV(
+        m.MIR_new_mem_op(self.ctx, m.MIR_T_I64, 0, stack_ptr.u.reg, index, 1),
+        value,
+    );
+}
+
 fn buildPush(self: *Self, value: m.MIR_op_t) !void {
     const ctx_reg = self.state.?.ctx_reg.?;
     const stack_top_ptr_base = try self.REG("stack_top_ptr_base", m.MIR_T_I64);
@@ -2659,7 +2674,13 @@ fn generateCall(self: *Self, node: Ast.Node.Index) Error!?m.MIR_op_t {
     const defaults = function_type_def.resolved_type.?.Function.defaults;
     const arg_keys = args.keys();
 
-    var arguments = std.AutoArrayHashMapUnmanaged(*o.ObjString, m.MIR_op_t).empty;
+    // Reserve rooted slots before evaluating arguments, since argument expressions
+    // can allocate and trigger GC while earlier values are still being computed.
+    for (arg_keys) |_| {
+        try self.buildPush(m.MIR_new_uint_op(self.ctx, Value.Void.val));
+    }
+
+    var arguments = std.AutoArrayHashMapUnmanaged(*o.ObjString, void).empty;
     defer arguments.deinit(self.gc.allocator);
 
     // Evaluate arguments
@@ -2672,15 +2693,18 @@ fn generateCall(self: *Self, node: Ast.Node.Index) Error!?m.MIR_op_t {
         try arguments.put(
             self.gc.allocator,
             actual_arg_key,
+            {},
+        );
+        const arg_index = args.getIndex(actual_arg_key) orelse return error.CantCompile;
+        try self.buildStackSet(
+            arg_keys.len - arg_index - 1,
             (try self.generateNode(argument.value)).?,
         );
     }
 
-    // Push them in order on the stack with default value if missing argument
-    for (arg_keys) |key| {
-        if (arguments.get(key)) |arg| {
-            try self.buildPush(arg);
-        } else {
+    // Fill missing arguments with their cloned defaults.
+    for (arg_keys, 0..) |key, arg_index| {
+        if (arguments.get(key) == null) {
             const default = defaults.get(key) orelse return error.CantCompile;
             // Push clone of default
             const clone = try self.REG("clone", m.MIR_T_I64);
@@ -2693,7 +2717,10 @@ fn generateCall(self: *Self, node: Ast.Node.Index) Error!?m.MIR_op_t {
                 },
             );
 
-            try self.buildPush(m.MIR_new_reg_op(self.ctx, clone));
+            try self.buildStackSet(
+                arg_keys.len - arg_index - 1,
+                m.MIR_new_reg_op(self.ctx, clone),
+            );
         }
     }
 

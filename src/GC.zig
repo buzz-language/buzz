@@ -442,7 +442,7 @@ fn freeObj(self: *GC, obj: *o.Obj) (std.mem.Allocator.Error || std.fmt.BufPrintE
                             },
                         );
                     }
-                } else {
+                } else if (obj_typedef.def_type != .Void) {
                     // log.info(
                     //     "ObjTypeDef {*} `{s}` was allocated outside of type registry\n",
                     //     .{

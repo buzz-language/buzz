@@ -86,13 +86,14 @@ pub fn dump(self: *TypeRegistry) void {
 }
 
 pub fn getTypeDef(self: *TypeRegistry, type_def: o.ObjTypeDef) !*o.ObjTypeDef {
-    const hash = typeDefHash(type_def);
+    // Placeholders carry unique parser linkage and cannot be safely keyed by their structural hash.
+    if (type_def.def_type == .Placeholder) {
+        return try self.gc.allocateObject(type_def);
+    }
 
-    // We don't return a cached version of a placeholder since they all maintain a particular state (link)
-    if (type_def.def_type != .Placeholder) {
-        if (self.registry.get(hash)) |type_def_ptr| {
-            return type_def_ptr;
-        }
+    const hash = typeDefHash(type_def);
+    if (self.registry.get(hash)) |type_def_ptr| {
+        return type_def_ptr;
     }
 
     const type_def_ptr = try self.gc.allocateObject(type_def);
@@ -123,11 +124,9 @@ pub fn setTypeDef(self: *TypeRegistry, type_def: *o.ObjTypeDef) !void {
 
     std.debug.assert(type_def.def_type != .Placeholder);
 
-    try self.registry.put(
-        self.gc.allocator,
-        hash,
-        type_def,
-    );
+    if (self.registry.get(hash) != null) return;
+
+    try self.registry.put(self.gc.allocator, hash, type_def);
 
     if (BuildOptions.debug_placeholders or BuildOptions.debug_type_registry) {
         io.print(
@@ -139,6 +138,48 @@ pub fn setTypeDef(self: *TypeRegistry, type_def: *o.ObjTypeDef) !void {
             },
         );
     }
+}
+
+/// Returns the registry's canonical definition for a concrete type, or the input if none is registered.
+///
+/// Placeholders are returned unchanged because they are unresolved and carry parser-owned linkage state.
+/// Concrete definitions are matched by structural hash; equivalent List and Map definitions may have
+/// independently populated lazy member caches that must be merged before returning the canonical definition.
+pub fn getCanonicalTypeDef(self: *TypeRegistry, type_def: *o.ObjTypeDef) !*o.ObjTypeDef {
+    if (type_def.def_type == .Placeholder) return type_def;
+
+    const canonical = self.registry.get(typeDefHash(type_def.*)) orelse return type_def;
+    if (canonical == type_def) return canonical;
+
+    // List and Map method signatures are built lazily on the definition used for member lookup.
+    // Preserve methods cached on an equivalent definition before redirecting its references.
+    switch (type_def.def_type) {
+        .List => {
+            const source = &type_def.resolved_type.?.List.methods;
+            const destination = &canonical.resolved_type.?.List.methods;
+            var methods = source.iterator();
+            while (methods.next()) |entry| {
+                if (destination.get(entry.key_ptr.*)) |existing| {
+                    if (std.meta.eql(existing, entry.value_ptr.*)) continue;
+                }
+                try destination.put(self.gc.allocator, entry.key_ptr.*, entry.value_ptr.*);
+            }
+        },
+        .Map => {
+            const source = &type_def.resolved_type.?.Map.methods;
+            const destination = &canonical.resolved_type.?.Map.methods;
+            var methods = source.iterator();
+            while (methods.next()) |entry| {
+                if (destination.get(entry.key_ptr.*)) |existing| {
+                    if (std.meta.eql(existing, entry.value_ptr.*)) continue;
+                }
+                try destination.put(self.gc.allocator, entry.key_ptr.*, entry.value_ptr.*);
+            }
+        },
+        else => {},
+    }
+
+    return canonical;
 }
 
 pub inline fn getTypeDefByName(self: *TypeRegistry, name: []const u8) ?*o.ObjTypeDef {

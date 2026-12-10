@@ -87,10 +87,94 @@ pub fn check(
     current_function_node: ?Ast.Node.Index,
     node: Ast.Node.Index,
 ) error{OutOfMemory}!bool {
+    try canonicalizeNodeTypeReferences(ast, gc, node);
+
     return if (checkers.get(ast.nodes.items(.tag)[node])) |checker|
         try checker(ast, reporter, gc, current_function_node, node)
     else
         false;
+}
+
+/// Returns the canonical type and registers concrete definitions that have no existing entry.
+fn canonicalizeTypeDef(gc: *GC, type_def: *o.ObjTypeDef) error{OutOfMemory}!*o.ObjTypeDef {
+    if (type_def.def_type == .Placeholder) return type_def;
+
+    const canonical = try gc.type_registry.getCanonicalTypeDef(type_def);
+    if (canonical == type_def) try gc.type_registry.setTypeDef(type_def);
+
+    return canonical;
+}
+
+fn canonicalizeNodeTypeState(ast: Ast.Slice, gc: *GC, node: Ast.Node.Index) error{OutOfMemory}!void {
+    const type_def = &ast.nodes.items(.type_def)[node];
+    if (type_def.*) |resolved| {
+        type_def.* = try canonicalizeTypeDef(gc, resolved);
+    }
+
+    const value = &ast.nodes.items(.value)[node];
+    if (value.*) |item| {
+        if (item.isObj() and item.obj().obj_type == .Type) {
+            const current = o.ObjTypeDef.cast(item.obj()).?;
+            const canonical = try canonicalizeTypeDef(gc, current);
+            if (canonical != current) value.* = canonical.toValue();
+        }
+    }
+
+    const components = &ast.nodes.items(.components)[node];
+    switch (components.*) {
+        .Call => |*call| {
+            call.callee_type_def = try canonicalizeTypeDef(gc, call.callee_type_def);
+        },
+        .Unwrap => |*unwrap| {
+            unwrap.original_type = try canonicalizeTypeDef(gc, unwrap.original_type);
+        },
+        else => {},
+    }
+}
+
+fn canonicalizeCalleeTypeReferences(ast: Ast.Slice, gc: *GC, node: Ast.Node.Index) error{OutOfMemory}!void {
+    try canonicalizeNodeTypeState(ast, gc, node);
+
+    const components = &ast.nodes.items(.components)[node];
+    switch (components.*) {
+        .Dot => |*dot| {
+            if (dot.member_kind == .Call) {
+                dot.member_type_def = try canonicalizeTypeDef(gc, dot.member_type_def);
+                // Dot Calls embed a separate Call node, so canonicalize its type state explicitly.
+                try canonicalizeNodeTypeState(ast, gc, dot.value_or_call_or_enum.Call);
+            }
+            try canonicalizeCalleeTypeReferences(ast, gc, dot.callee);
+        },
+        .Unwrap => |unwrap| try canonicalizeCalleeTypeReferences(ast, gc, unwrap.unwrapped),
+        else => {},
+    }
+}
+
+/// Canonicalizes a node's types as the typechecker reaches it during code generation.
+fn canonicalizeNodeTypeReferences(ast: Ast.Slice, gc: *GC, node: Ast.Node.Index) error{OutOfMemory}!void {
+    try canonicalizeNodeTypeState(ast, gc, node);
+
+    switch (ast.nodes.items(.components)[node]) {
+        .Call => |call| {
+            try canonicalizeCalleeTypeReferences(ast, gc, call.callee);
+            for (call.arguments) |argument| {
+                try canonicalizeNodeTypeState(ast, gc, argument.value);
+            }
+            if (call.catch_default) |catch_default| {
+                try canonicalizeNodeTypeState(ast, gc, catch_default);
+            }
+        },
+        .Dot => |dot| {
+            if (dot.member_kind == .Call) {
+                ast.nodes.items(.components)[node].Dot.member_type_def = try canonicalizeTypeDef(gc, dot.member_type_def);
+                // Dot Calls embed a separate Call node, so canonicalize its type state explicitly.
+                try canonicalizeNodeTypeState(ast, gc, dot.value_or_call_or_enum.Call);
+            }
+            try canonicalizeCalleeTypeReferences(ast, gc, dot.callee);
+        },
+        .Unwrap => |unwrap| try canonicalizeCalleeTypeReferences(ast, gc, unwrap.unwrapped),
+        else => {},
+    }
 }
 
 /// Applies contextual type information to expressions that need a target type.

@@ -1542,6 +1542,12 @@ pub const ObjFunction = struct {
                 try gc.markObj(kv.key_ptr.*.toObj());
                 try gc.markObj(@constCast(kv.value_ptr.*.toObj()));
             }
+
+            if (self.resolved_generics) |resolved_generics| {
+                for (resolved_generics) |generic| {
+                    try gc.markObj(@constCast(generic.toObj()));
+                }
+            }
         }
     };
 };
@@ -2096,6 +2102,12 @@ pub const ObjObject = struct {
             while (it8.next()) |kv| {
                 try gc.markObj(kv.key_ptr.*.toObj());
                 try gc.markObj(@constCast(kv.value_ptr.*.toObj()));
+            }
+
+            if (self.resolved_generics) |resolved_generics| {
+                for (resolved_generics) |generic| {
+                    try gc.markObj(@constCast(generic.toObj()));
+                }
             }
         }
     };
@@ -4623,6 +4635,20 @@ pub const ObjTypeDef = struct {
                 .Map => try resolved.Map.mark(gc),
                 .Fiber => try resolved.Fiber.mark(gc),
                 .ForeignContainer => try resolved.ForeignContainer.mark(gc),
+                .Placeholder => {
+                    const placeholder = &resolved.Placeholder;
+                    if (placeholder.parent) |parent| {
+                        try gc.markObj(@constCast(parent.toObj()));
+                    }
+                    for (placeholder.children.items) |child| {
+                        try gc.markObj(@constCast(child.toObj()));
+                    }
+                    if (placeholder.resolved_generics) |resolved_generics| {
+                        for (resolved_generics) |generic| {
+                            try gc.markObj(@constCast(generic.toObj()));
+                        }
+                    }
+                },
                 else => {},
             }
         }

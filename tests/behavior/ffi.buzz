@@ -231,6 +231,60 @@ fun handOffForeignData() > void {
     ffi\surrenderOwnership(data) catch void;
 }
 
+/// Creates an RGB foreign container and optionally collects before returning it.
+fun makeFfiColor(r: uint, g: uint, b: uint, collect: bool) > ColorRGB {
+    final color = ColorRGB{
+        r = std\toUInt(std\toDouble(r)),
+        g = std\toUInt(std\toDouble(g)),
+        b = std\toUInt(std\toDouble(b)),
+    };
+    if (collect) {
+        gc\collect() catch void;
+    }
+    return color;
+}
+
+/// Blends two foreign RGB containers and returns the resulting foreign container.
+fun blendFfiColors(start: ColorRGB, end: ColorRGB, amount: double) > ColorRGB {
+    final t = if (amount < 0.0) 0.0 else if (amount > 1.0) 1.0 else amount;
+    return ColorRGB{
+        r =
+            std\toUInt(
+                std\toDouble(start.r) + (std\toDouble(end.r)
+                    - std\toDouble(start.r)) * t
+            ),
+        g =
+            std\toUInt(
+                std\toDouble(start.g) + (std\toDouble(end.g)
+                    - std\toDouble(start.g)) * t
+            ),
+        b =
+            std\toUInt(
+                std\toDouble(start.b) + (std\toDouble(end.b)
+                    - std\toDouble(start.b)) * t
+            ),
+    };
+}
+
+test "JIT roots earlier foreign arguments during later argument evaluation" {
+    var total: uint = 0;
+    var i = 0;
+    while (i < 10000) {
+        final blended = blendFfiColors(
+            start: makeFfiColor(r: 30, g: 30, b: 90, collect: false),
+            end: makeFfiColor(r: 220, g: 190, b: 70, collect: i % 100 == 0),
+            amount: 0.5
+        );
+        total = total + std\toUInt(std\toDouble(blended.r));
+        i = i + 1;
+    }
+
+    std\assert(
+        total == 1250000,
+        message: "JIT keeps the first foreign argument alive during later allocations",
+    );
+}
+
 test "struct" {
     final data = Data{
         msg = ffi\cstr("bye world"),
