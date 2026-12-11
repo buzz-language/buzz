@@ -68,7 +68,7 @@ pub const CallFrame = struct {
     /// Default value in case of error
     error_value: ?Value = null,
 
-    /// Line in source code where the call occured
+    /// Line in source code where the call occurred
     call_site: ?Ast.TokenIndex,
 
     /// Offset at which error can be handled (means we're in a try block)
