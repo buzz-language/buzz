@@ -4729,28 +4729,31 @@ fn generateDot(self: *Self, node: Ast.Node.Index) Error!?m.MIR_op_t {
         },
 
         .Enum => {
-            const enum_value = (try self.generateNode(components.callee)).?;
-            const case_name = m.MIR_new_uint_op(self.ctx, (try self.getString(member_lexeme)).toValue().val);
+            // Capture the receiver before buildPush reuses the shared index register.
+            const enum_case = components.value_or_call_or_enum.EnumCase;
+            const enum_value = m.MIR_new_reg_op(
+                self.ctx,
+                try self.REG("enum_value", m.MIR_T_I64),
+            );
+            self.MOV(enum_value, (try self.generateNode(components.callee)).?);
             const res = m.MIR_new_reg_op(
                 self.ctx,
                 try self.REG("res", m.MIR_T_I64),
             );
 
-            // Enum case lookup allocates the case instance; keep lookup inputs alive across the call.
+            // Enum case construction allocates an instance; keep the receiver alive across the call.
             try self.buildPush(enum_value);
-            try self.buildPush(case_name);
 
             try self.buildExternApiCall(
-                .bz_getEnumCase,
+                .bz_getEnumCaseByIndex,
                 res,
                 &.{
                     enum_value,
-                    case_name,
+                    m.MIR_new_uint_op(self.ctx, @intCast(enum_case)),
                     m.MIR_new_reg_op(self.ctx, self.state.?.vm_reg.?),
                 },
             );
 
-            try self.buildPop(null);
             try self.buildPop(null);
 
             return res;
@@ -4826,7 +4829,7 @@ fn generateDot(self: *Self, node: Ast.Node.Index) Error!?m.MIR_op_t {
 
 fn generateAnonymousEnumCase(self: *Self, node: Ast.Node.Index) Error!?m.MIR_op_t {
     const components = self.state.?.ast.nodes.items(.components)[node].AnonymousEnumCase;
-    const member_lexeme = self.state.?.ast.tokens.items(.lexeme)[components.case_name];
+    const enum_case = components.resolved_case orelse return error.CantCompile;
     const type_defs = self.state.?.ast.nodes.items(.type_def);
     if (type_defs[node] == null or type_defs[node].?.def_type != .EnumInstance) {
         return error.CantCompile;
@@ -4841,15 +4844,19 @@ fn generateAnonymousEnumCase(self: *Self, node: Ast.Node.Index) Error!?m.MIR_op_
         self.ctx,
         try self.REG("res", m.MIR_T_I64),
     );
+    const enum_value_operand = m.MIR_new_uint_op(self.ctx, enum_value.toValue().val);
+    try self.buildPush(enum_value_operand);
+
     try self.buildExternApiCall(
-        .bz_getEnumCase,
+        .bz_getEnumCaseByIndex,
         res,
         &.{
-            m.MIR_new_uint_op(self.ctx, enum_value.toValue().val),
-            m.MIR_new_uint_op(self.ctx, (try self.getString(member_lexeme)).toValue().val),
+            enum_value_operand,
+            m.MIR_new_uint_op(self.ctx, @intCast(enum_case)),
             m.MIR_new_reg_op(self.ctx, self.state.?.vm_reg.?),
         },
     );
+    try self.buildPop(null);
 
     return res;
 }

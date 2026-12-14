@@ -201,6 +201,7 @@ pub const Value = extern struct {
     pub extern fn bz_setObjectField(object_value: Value, field_idx: usize, value: Value, vm: *VM) callconv(.c) void;
     pub extern fn bz_getEnumInstanceValue(enum_instance_value: Value) callconv(.c) Value;
     pub extern fn bz_getEnumCase(enum_value: Value, case_name_value: Value, vm: *VM) callconv(.c) Value;
+    pub extern fn bz_getEnumCaseByIndex(enum_value: Value, case_index: usize, vm: *VM) callconv(.c) Value;
     pub extern fn bz_getEnumCaseFromValue(enum_value: Value, case_value: Value, vm: *VM) callconv(.c) Value;
     pub extern fn bz_enumNext(enum_value: Value, case: Value, vm: *VM) callconv(.c) Value;
     pub extern fn bz_foreignContainerGet(value: Value, field_idx: usize, vm: *VM) callconv(.c) Value;

@@ -1,0 +1,26 @@
+import "buzz:std";
+import "buzz:gc";
+
+enum JitAnonymousEnumRoot {
+    rooted,
+}
+
+/// Returns an inferred enum case from a compiled function.
+fun makeJitAnonymousEnumRoot() > JitAnonymousEnumRoot {
+    return .rooted;
+}
+
+test "JIT uses resolved indices for anonymous enum cases" {
+    var i = 0;
+    while (i < 100) {
+        _ = makeJitAnonymousEnumRoot();
+        i += 1;
+    }
+
+    gc\collect();
+
+    std\assert(
+        makeJitAnonymousEnumRoot() == JitAnonymousEnumRoot.rooted,
+        message: "compiled anonymous enum case survives garbage collection",
+    );
+}

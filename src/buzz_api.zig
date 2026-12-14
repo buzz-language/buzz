@@ -1017,6 +1017,21 @@ export fn bz_getEnumCase(enum_value: v.Value, case_name_value: v.Value, vm: *VM)
     ) catch @panic("Could not create enum case")).toValue();
 }
 
+/// Constructs the enum instance at a parser-resolved case index.
+export fn bz_getEnumCaseByIndex(enum_value: v.Value, case_index: usize, vm: *VM) callconv(.c) v.Value {
+    const enumeration = o.ObjEnum.cast(enum_value.obj()).?;
+    std.debug.assert(case_index < enumeration.cases.len);
+
+    const enum_case = vm.gc.allocateObject(
+        o.ObjEnumInstance{
+            .enum_ref = enumeration,
+            .case = @intCast(case_index),
+        },
+    ) catch @panic("Could not create enum case");
+
+    return enum_case.toValue();
+}
+
 export fn bz_getEnumInstanceValue(enum_instance_value: v.Value) callconv(.c) v.Value {
     const instance = o.ObjEnumInstance.cast(enum_instance_value.obj()).?;
 

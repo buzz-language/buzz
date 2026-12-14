@@ -51,6 +51,7 @@ pub const ExternApi = enum {
     bz_getPatternProperty,
     bz_getFiberProperty,
     bz_getEnumCase,
+    bz_getEnumCaseByIndex,
     bz_getEnumInstanceValue,
     bz_getListProperty,
     bz_getMapProperty,
@@ -377,6 +378,7 @@ pub const ExternApi = enum {
             ),
             .bz_getEnumCaseFromValue,
             .bz_getEnumCase,
+            .bz_getEnumCaseByIndex,
             => m.MIR_new_proto_arr(
                 ctx,
                 self.pname(),
@@ -1237,6 +1239,7 @@ pub const ExternApi = enum {
             .bz_dumpStack => @as(*anyopaque, @ptrFromInt(@intFromPtr(&api.VM.bz_dumpStack))),
             .bz_getEnumCaseFromValue => @as(*anyopaque, @ptrFromInt(@intFromPtr(&api.Value.bz_getEnumCaseFromValue))),
             .bz_getEnumCase => @as(*anyopaque, @ptrFromInt(@intFromPtr(&api.Value.bz_getEnumCase))),
+            .bz_getEnumCaseByIndex => @as(*anyopaque, @ptrFromInt(@intFromPtr(&api.Value.bz_getEnumCaseByIndex))),
             .bz_enumNext => @as(*anyopaque, @ptrFromInt(@intFromPtr(&api.Value.bz_enumNext))),
             .bz_getEnumInstanceValue => @as(*anyopaque, @ptrFromInt(@intFromPtr(&api.Value.bz_getEnumInstanceValue))),
             .bz_setObjectField => @as(*anyopaque, @ptrFromInt(@intFromPtr(&api.Value.bz_setObjectField))),

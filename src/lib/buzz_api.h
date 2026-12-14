@@ -222,6 +222,7 @@ Value bz_getObjectField(Value object_value, size_t field_idx);
 void bz_setObjectField(Value object_value, size_t field_idx, Value value, VM *vm);
 Value bz_getEnumInstanceValue(Value enum_instance_value);
 Value bz_getEnumCase(Value enum_value, Value case_name_value, VM *vm);
+Value bz_getEnumCaseByIndex(Value enum_value, size_t case_index, VM *vm);
 Value bz_getEnumCaseFromValue(Value enum_value, Value case_value, VM *vm);
 Value bz_enumNext(Value enum_value, Value case_value, VM *vm);
 Value bz_foreignContainerGet(Value value, size_t field_idx, VM *vm);

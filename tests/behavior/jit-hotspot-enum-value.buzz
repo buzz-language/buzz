@@ -1,0 +1,35 @@
+import "buzz:std";
+
+/// SDL-style event kinds exercised from a compiled loop hotspot.
+enum<int> SdlEventType {
+    /// Window close event.
+    Quit = 256,
+    /// Key press event.
+    KeyDown = 768,
+}
+
+/// SDL-style physical key codes exercised from a compiled loop hotspot.
+enum<int> Scancode {
+    /// Escape key.
+    Escape = 41,
+}
+
+test "JIT hotspot compares exported event and key enum values" {
+    final eventType = SdlEventType.KeyDown.value;
+    final key = Scancode.Escape.value;
+    var matched = false;
+    var i = 0;
+
+    while (i < 10000) {
+        if (eventType == SdlEventType.KeyDown.value
+            and key == Scancode.Escape.value) {
+            matched = true;
+        }
+        i += 1;
+    }
+
+    std\assert(
+        matched,
+        message: "JIT hotspot compares exported SDL-style enum values",
+    );
+}
